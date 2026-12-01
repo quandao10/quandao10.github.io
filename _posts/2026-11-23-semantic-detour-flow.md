@@ -229,7 +229,7 @@ _styles: >
 </div>
 
 <div class="detour-links">
-  <span>Paper <span class="soon">coming soon</span></span>
+  <a href="https://arxiv.org/abs/2611.38522">Paper</a>
   <a href="https://github.com/quandao10/detour-flow">Code</a>
   <a href="https://huggingface.co/quandao10/detour-flow">Checkpoints</a>
   <a href="https://huggingface.co/spaces/quandao10/detour-flow-demo">Try it</a>
