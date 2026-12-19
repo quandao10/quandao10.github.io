@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel Perceiver: Turning Latent Video Diffusion Transformers into Pixel-Space Generators</title>
+<meta name="description" content="Pixel Perceiver converts a pretrained latent video transformer to generate pixels directly, without an autoencoder.">
+<meta property="og:title" content="Pixel Perceiver">
+<meta property="og:description" content="Turning latent video diffusion transformers into pixel-space generators.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://quandao10.github.io/pixel-perceiver/">
+<meta property="og:image" content="https://quandao10.github.io/pixel-perceiver/poster/method.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='14' rx='3' fill='%232563c9'/%3E%3Cg fill='%23e07a2c'%3E%3Crect x='3' y='20' width='5' height='9' rx='1.5'/%3E%3Crect x='10' y='20' width='5' height='9' rx='1.5'/%3E%3Crect x='17' y='20' width='5' height='9' rx='1.5'/%3E%3Crect x='24' y='20' width='5' height='9' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--ink:#1a2233;--mut:#5b6678;--line:#e1e5ec;--blue:#2563c9;--soft:#f5f7fa}
+*{box-sizing:border-box}
+html{color-scheme:light;scroll-behavior:smooth}
+body{margin:0;background:#fff;color:var(--ink);font:400 17px/1.65 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{width:min(1120px,100% - 40px);margin-inline:auto}
+.text{max-width:760px;margin-inline:auto}
+header{text-align:center;padding:72px 0 0}
+h1{font-size:clamp(40px,6vw,62px);line-height:1.05;letter-spacing:-.03em;font-weight:700;margin:0}
+.sub{font-size:clamp(19px,2.4vw,25px);line-height:1.35;color:var(--mut);margin:16px auto 0;max-width:720px;text-wrap:balance}
+.authors{margin:28px 0 0;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 26px;font-weight:500}
+.authors a{color:inherit;text-decoration-color:#b9c3d3;text-underline-offset:4px}
+sup{font-size:.68em;line-height:0;color:var(--mut);margin-left:1px}
+.aff{color:var(--mut);font-size:15px;margin:6px 0 0}
+.links{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin:26px 0 0}
+.links span{border:1px solid var(--line);border-radius:8px;padding:7px 16px;font-size:15px;font-weight:500;color:var(--mut);background:var(--soft)}
+.overview{margin-top:40px;font-size:18px}
+section{margin-top:72px}
+h2{font-size:29px;line-height:1.2;letter-spacing:-.02em;font-weight:700;text-align:center;margin:0 0 22px}
+.note{color:var(--mut);font-size:15px;text-align:center;margin:14px auto 0;max-width:760px}
+.carousel{position:relative;margin-top:44px}
+.view{overflow:hidden;border-radius:12px;touch-action:pan-y}
+.track{display:flex;transition:transform .45s cubic-bezier(.3,.7,.2,1)}
+.page{flex:0 0 100%;aspect-ratio:1120/422;gap:8px;visibility:hidden;transition:visibility 0s .45s}
+.page.on{visibility:visible;transition-delay:0s}
+.videos{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr)}
+.images{display:flex;flex-direction:column}
+.row{flex:1 1 0;min-height:0;display:flex;gap:8px}
+.tile{position:relative;display:block;min-width:0;min-height:0;padding:0;border:0;border-radius:6px;overflow:hidden;background:#10141c;cursor:zoom-in;font:inherit}
+.tile video,.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.tile span{position:absolute;inset:auto 0 0;padding:26px 12px 9px;text-align:left;color:#fff;font-size:14px;font-weight:500;line-height:1.3;background:linear-gradient(transparent,rgba(8,12,20,.72))}
+.tile:focus-visible,.nav button:focus-visible,.copy:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.nav{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:16px}
+.nav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;display:grid;place-items:center}
+.nav button:hover{border-color:var(--blue);color:var(--blue)}
+.nav p{margin:0;min-width:270px;text-align:center;font-size:15px;color:var(--mut)}
+.nav b{color:var(--ink);font-weight:600}
+.method{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:12px;background:#fff}
+.scroll{overflow-x:auto}
+table{width:100%;max-width:860px;margin:0 auto;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}
+th,td{padding:11px 14px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:400}
+thead th{color:var(--mut);font-size:14px;font-weight:500;border-bottom-color:#b9c3d3}
+th:first-child{text-align:left} th:nth-child(2),td:nth-child(2){text-align:left}
+td b{font-weight:700}
+.ours th,.ours td{background:#edf3fd;border-bottom-color:#c9d9f5} .ours th{font-weight:600}
+.bib{position:relative;max-width:860px;margin:0 auto}
+pre{margin:0;padding:20px 22px;background:var(--soft);border:1px solid var(--line);border-radius:10px;overflow-x:auto;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.copy{position:absolute;top:12px;right:12px;border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 13px;font:500 14px Inter,system-ui,sans-serif;color:var(--ink);cursor:pointer}
+footer{height:80px}
+dialog{border:0;padding:0;background:none;max-width:94vw;max-height:94vh;overflow:visible}
+dialog::backdrop{background:rgba(12,16,24,.86)}
+dialog video,dialog img{display:block;max-width:94vw;max-height:86vh;border-radius:10px}
+dialog video{width:min(1100px,94vw)} dialog img{height:min(760px,86vh);width:auto;object-fit:contain}
+dialog button{position:absolute;right:0;top:-46px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:24px;line-height:1;cursor:pointer}
+@media(max-width:700px){body{font-size:16px}header{padding-top:44px}section{margin-top:54px}.overview{font-size:17px}
+.page{aspect-ratio:4/5}.videos{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(3,1fr)}
+.images{flex-direction:row;flex-wrap:wrap}.row{display:contents}.images .tile{flex:1 1 calc(50% - 4px)!important;height:calc(25% - 6px)}.images .row .tile:nth-child(5){display:none}
+.tile span{font-size:12px;padding:20px 8px 6px}.nav p{min-width:0;flex:1}th,td{padding:10px 7px;font-size:15px}thead th{font-size:13px}th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){display:none}}
+@media(prefers-reduced-motion:reduce){.track{transition:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="wrap">
+<h1>Pixel Perceiver</h1>
+<p class="sub">Turning Latent Video Diffusion Transformers into Pixel-Space Generators</p>
+<div class="authors"><span><a href="https://quandao10.github.io/">Quan Dao</a><sup>1,2,*</sup></span><span>Mamshad Nayeem Rizve<sup>1</sup></span><span>Prem Seetharaman<sup>1</sup></span><span>Naji Khosravan<sup>1</sup></span></div>
+<p class="aff"><sup>1</sup> Adobe Research &nbsp;&nbsp; <sup>2</sup> Rutgers University</p>
+<p class="aff"><sup>*</sup> Work done during an internship at Adobe Research</p>
+<div class="links"><span>Paper: coming soon</span><span>Code: coming soon</span></div>
+</header>
+<main class="wrap">
+<p class="overview text">Most video generators work in the compressed space of an autoencoder, which limits the detail they can show. Pixel Perceiver converts a pretrained latent video transformer so that it generates pixels directly. For each patch of the frame, one content token stores appearance and 16 motion tokens store change over time, so a longer clip adds no tokens to the transformer. Applied to MiniMax-H3, it scores higher on VBench than the original latent model, without an autoencoder.</p>
+<section class="carousel" aria-label="Generated results" tabindex="-1">
+<div class="view"><div class="track"><div class="page videos"><button class="tile" data-video="video/clip_17.mp4" aria-label="Play with sound: Pirate lion on a motorbike"><video muted loop playsinline preload="none" poster="poster/clip_17.jpg" data-src="thumb/clip_17.mp4"></video><span>Pirate lion on a motorbike</span></button><button class="tile" data-video="video/clip_18.mp4" aria-label="Play with sound: Octopus playing chess"><video muted loop playsinline preload="none" poster="poster/clip_18.jpg" data-src="thumb/clip_18.mp4"></video><span>Octopus playing chess</span></button><button class="tile" data-video="video/clip_08.mp4" aria-label="Play with sound: Dog and cat at the table"><video muted loop playsinline preload="none" poster="poster/clip_08.jpg" data-src="thumb/clip_08.mp4" style=transform:scale(1.36)></video><span>Dog and cat at the table</span></button><button class="tile" data-video="video/clip_07.mp4" aria-label="Play with sound: Conversation in a cafe"><video muted loop playsinline preload="none" poster="poster/clip_07.jpg" data-src="thumb/clip_07.mp4"></video><span>Conversation in a cafe</span></button><button class="tile" data-video="video/clip_10.mp4" aria-label="Play with sound: Throwing a clay cylinder"><video muted loop playsinline preload="none" poster="poster/clip_10.jpg" data-src="thumb/clip_10.mp4"></video><span>Throwing a clay cylinder</span></button><button class="tile" data-video="video/clip_09.mp4" aria-label="Play with sound: Pouring latte art"><video muted loop playsinline preload="none" poster="poster/clip_09.jpg" data-src="thumb/clip_09.mp4"></video><span>Pouring latte art</span></button></div><div class="page videos"><button class="tile" data-video="video/intro.mp4" aria-label="Play with sound: People speaking to camera"><video muted loop playsinline preload="none" poster="poster/intro.jpg" data-src="thumb/intro.mp4"></video><span>People speaking to camera</span></button><button class="tile" data-video="video/clip_21.mp4" aria-label="Play with sound: Train ride at dusk"><video muted loop playsinline preload="none" poster="poster/clip_21.jpg" data-src="thumb/clip_21.mp4"></video><span>Train ride at dusk</span></button><button class="tile" data-video="video/clip_19.mp4" aria-label="Play with sound: Running into the sea"><video muted loop playsinline preload="none" poster="poster/clip_19.jpg" data-src="thumb/clip_19.mp4"></video><span>Running into the sea</span></button><button class="tile" data-video="video/clip_23.mp4" aria-label="Play with sound: Releasing a lantern"><video muted loop playsinline preload="none" poster="poster/clip_23.jpg" data-src="thumb/clip_23.mp4" style=transform:scale(1.36)></video><span>Releasing a lantern</span></button><button class="tile" data-video="video/clip_13.mp4" aria-label="Play with sound: Soldering a circuit board"><video muted loop playsinline preload="none" poster="poster/clip_13.jpg" data-src="thumb/clip_13.mp4"></video><span>Soldering a circuit board</span></button><button class="tile" data-video="video/clip_11.mp4" aria-label="Play with sound: Rain on a window"><video muted loop playsinline preload="none" poster="poster/clip_11.jpg" data-src="thumb/clip_11.mp4"></video><span>Rain on a window</span></button></div><div class="page images"><div class="row"><button class="tile" style="flex:1.461 1 0" data-image="img/still_09.jpg" aria-label="Enlarge: Aurora over a frozen river"><img src="img/still_09.jpg" alt="Aurora over a frozen river" loading="lazy"></button><button class="tile" style="flex:1 1 0" data-image="img/still_08.jpg" aria-label="Enlarge: Peacock feather"><img src="img/still_08.jpg" alt="Peacock feather" loading="lazy"></button><button class="tile" style="flex:1.285 1 0" data-image="img/still_17.jpg" aria-label="Enlarge: Fox at sunrise"><img src="img/still_17.jpg" alt="Fox at sunrise" loading="lazy"></button><button class="tile" style="flex:0.571 1 0" data-image="img/still_12.jpg" aria-label="Enlarge: Child in a yellow raincoat"><img src="img/still_12.jpg" alt="Child in a yellow raincoat" loading="lazy"></button><button class="tile" style="flex:1 1 0" data-image="img/still_07.jpg" aria-label="Enlarge: Stone bridge"><img src="img/still_07.jpg" alt="Stone bridge" loading="lazy"></button></div><div class="row"><button class="tile" style="flex:1.461 1 0" data-image="img/still_14.jpg" aria-label="Enlarge: Pagoda in autumn"><img src="img/still_14.jpg" alt="Pagoda in autumn" loading="lazy"></button><button class="tile" style="flex:0.779 1 0" data-image="img/still_33.jpg" aria-label="Enlarge: Koi pond"><img src="img/still_33.jpg" alt="Koi pond" loading="lazy"></button><button class="tile" style="flex:1.285 1 0" data-image="img/still_02.jpg" aria-label="Enlarge: Coral reef"><img src="img/still_02.jpg" alt="Coral reef" loading="lazy"></button><button class="tile" style="flex:1.749 1 0" data-image="img/still_11.jpg" aria-label="Enlarge: Autumn forest"><img src="img/still_11.jpg" alt="Autumn forest" loading="lazy"></button></div></div><div class="page images"><div class="row"><button class="tile" style="flex:1.461 1 0" data-image="img/still_13.jpg" aria-label="Enlarge: Horse on a beach"><img src="img/still_13.jpg" alt="Horse on a beach" loading="lazy"></button><button class="tile" style="flex:1 1 0" data-image="img/still_32.jpg" aria-label="Enlarge: Macarons"><img src="img/still_32.jpg" alt="Macarons" loading="lazy"></button><button class="tile" style="flex:1.749 1 0" data-image="img/still_44.jpg" aria-label="Enlarge: Bakery sign"><img src="img/still_44.jpg" alt="Bakery sign" loading="lazy"></button><button class="tile" style="flex:0.571 1 0" data-image="img/still_24.jpg" aria-label="Enlarge: Slot canyon"><img src="img/still_24.jpg" alt="Slot canyon" loading="lazy"></button><button class="tile" style="flex:0.571 1 0" data-image="img/still_39.jpg" aria-label="Enlarge: Cathedral nave"><img src="img/still_39.jpg" alt="Cathedral nave" loading="lazy"></button></div><div class="row"><button class="tile" style="flex:1.461 1 0" data-image="img/still_43.jpg" aria-label="Enlarge: Floating island"><img src="img/still_43.jpg" alt="Floating island" loading="lazy"></button><button class="tile" style="flex:1 1 0" data-image="img/still_41.jpg" aria-label="Enlarge: Glass terrarium"><img src="img/still_41.jpg" alt="Glass terrarium" loading="lazy"></button><button class="tile" style="flex:1.285 1 0" data-image="img/still_16.jpg" aria-label="Enlarge: Bell peppers"><img src="img/still_16.jpg" alt="Bell peppers" loading="lazy"></button><button class="tile" style="flex:1 1 0" data-image="img/still_30.jpg" aria-label="Enlarge: Street at night"><img src="img/still_30.jpg" alt="Street at night" loading="lazy"></button><button class="tile" style="flex:0.571 1 0" data-image="img/still_21.jpg" aria-label="Enlarge: Welder at work"><img src="img/still_21.jpg" alt="Welder at work" loading="lazy"></button></div></div></div></div>
+<div class="nav"><button type="button" class="prev" aria-label="Previous page"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 6.5 10l6 6"/></svg></button><p aria-live="polite"></p><button type="button" class="next" aria-label="Next page"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.500 4 6 6-6 6"/></svg></button></div>
+</section>
+<section><h2>How it works</h2>
+<video class="method" controls playsinline preload="metadata" poster="poster/method.jpg" src="video/method.mp4"></video>
+</section>
+<section><h2>Benchmark</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Model</th><th scope="col">Space</th><th scope="col">Size</th><th scope="col">VBench total</th><th scope="col">Quality</th><th scope="col">Semantic</th></tr></thead><tbody><tr><th scope="row">HunyuanVideo</th><td>latent</td><td>13B</td><td>83.43</td><td>85.07</td><td>76.88</td></tr><tr><th scope="row">Wan2.1-T2V</th><td>latent</td><td>14B</td><td>83.69</td><td><b>85.59</b></td><td>76.11</td></tr><tr><th scope="row">Wan2.2-T2V</th><td>latent</td><td>A14B</td><td>84.23</td><td>85.42</td><td>79.50</td></tr><tr><th scope="row">TUNA</th><td>latent</td><td>1.5B+</td><td>84.06</td><td>84.32</td><td>83.04</td></tr><tr><th scope="row">PixelUMM</th><td>pixel</td><td>8B</td><td>83.24</td><td>84.10</td><td>79.80</td></tr><tr><th scope="row">MiniMax-H3</th><td>latent</td><td>36B</td><td>84.45</td><td>84.98</td><td>82.35</td></tr><tr class="ours"><th scope="row">Pixel Perceiver (ours)</th><td>pixel</td><td>35B</td><td><b>85.25</b></td><td>85.28</td><td><b>85.09</b></td></tr></tbody></table></div>
+<p class="note">Text-to-video on all 944 VBench prompts; higher is better. Pixel Perceiver is converted from MiniMax-H3 and uses the detail head described in the paper's appendix.</p>
+</section>
+<section><h2>BibTeX</h2>
+<div class="bib"><button type="button" class="copy">Copy</button><pre id="bib">@misc{dao2026pixelperceiver,
+  title  = {Pixel Perceiver: Turning Latent Video Diffusion Transformers
+            into Pixel-Space Generators},
+  author = {Quan Dao and Mamshad Nayeem Rizve and Prem Seetharaman
+            and Naji Khosravan},
+  year   = {2026},
+  url    = {https://quandao10.github.io/pixel-perceiver/}
+}</pre></div></section>
+</main>
+<footer></footer>
+<dialog aria-label="Enlarged result"><button type="button" aria-label="Close">&times;</button><div></div></dialog>
+<script>
+(function(){
+var root=document.querySelector('.carousel'),track=root.querySelector('.track'),pages=[].slice.call(root.querySelectorAll('.page')),label=root.querySelector('.nav p'),dlg=document.querySelector('dialog'),slot=dlg.querySelector('div'),cur=0,visible=true;
+var text=['Videos. Click one to hear its sound.','Videos. Click one to hear its sound.','Images from the same model.','Images from the same model.'];
+function play(){pages.forEach(function(p,i){[].forEach.call(p.querySelectorAll('video'),function(v){if(i===cur&&visible&&!dlg.open){if(!v.src)v.src=v.getAttribute('data-src');var q=v.play();if(q)q.catch(function(){})}else v.pause()})})}
+function go(n){cur=(n+pages.length)%pages.length;track.style.transform='translateX(-'+cur*100+'%)';pages.forEach(function(p,i){p.classList.toggle('on',i===cur)});label.innerHTML='<b>'+(cur+1)+' / '+pages.length+'</b>&nbsp;&nbsp;'+text[cur];play()}
+root.querySelector('.prev').onclick=function(){go(cur-1)};root.querySelector('.next').onclick=function(){go(cur+1)};
+document.addEventListener('keydown',function(e){if(dlg.open||e.target.tagName==='VIDEO'||!visible)return;if(e.key==='ArrowLeft')go(cur-1);if(e.key==='ArrowRight')go(cur+1)});
+var x0=null,moved=false;root.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;moved=false},{passive:true});
+root.addEventListener('touchend',function(e){if(x0===null)return;var d=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(d)>45){moved=true;go(cur+(d<0?1:-1))}});
+new IntersectionObserver(function(en){visible=en[0].isIntersecting;play()},{threshold:.15}).observe(root);
+root.addEventListener('click',function(e){var b=e.target.closest('.tile');if(!b||moved){moved=false;return}var v=b.getAttribute('data-video'),m;if(v){m=document.createElement('video');m.controls=true;m.autoplay=true;m.loop=true;m.playsInline=true;m.src=v}else{m=document.createElement('img');m.src=b.getAttribute('data-image');m.alt=b.querySelector('img').alt}slot.appendChild(m);dlg.showModal();play()});
+dlg.addEventListener('click',function(e){if(e.target===dlg||e.target.tagName==='BUTTON')dlg.close()});
+dlg.addEventListener('close',function(){slot.innerHTML='';play()});
+document.querySelector('.copy').onclick=function(){var b=this;navigator.clipboard.writeText(document.getElementById('bib').textContent).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)})};
+go(0);
+})();
+</script>
+</body>
+</html>
