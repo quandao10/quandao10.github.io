@@ -1212,94 +1212,180 @@ a:hover {
   margin-top: -0.5rem;
 }
 
-.blog-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: 1.5rem;
+.blog-carousel {
   margin: 1.25rem 0 0.5rem;
 }
 
-.blog-card {
+.blog-track {
+  position: relative;
   display: flex;
+  gap: 1.5rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-behavior: smooth;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.blog-track::-webkit-scrollbar {
+  display: none;
+}
+
+.blog-slide {
+  display: flex;
+  flex: 0 0 calc((100% - 1.5rem) / 2);
   flex-direction: column;
+  min-width: 0;
   overflow: hidden;
+  scroll-snap-align: start;
   border: 1px solid var(--global-divider-color);
   border-radius: 12px;
   background-color: var(--global-card-bg-color);
   color: var(--global-text-color);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 
-.blog-card:hover {
+.blog-slide:hover {
+  border-color: var(--global-theme-color);
   color: var(--global-text-color);
   text-decoration: none;
-  border-color: var(--global-theme-color);
-  transform: translateY(-3px);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
 }
 
-.blog-card:focus-visible {
+.blog-slide:focus-visible {
   outline: 3px solid var(--global-theme-color);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 
-.blog-card-cover {
+.blog-cover {
   display: block;
+  flex: none;
   overflow: hidden;
   aspect-ratio: 16/9;
   background-color: var(--global-thumb-bg-color);
 }
 
-.blog-card-cover img {
+.blog-cover img {
   display: block;
   max-width: none;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.4s ease;
+  transition: transform 0.5s ease;
 }
 
-.blog-card:hover .blog-card-cover img {
+.blog-slide:hover .blog-cover img {
   transform: scale(1.04);
 }
 
-.blog-card-body {
+.blog-body {
   display: flex;
   flex: 1;
   flex-direction: column;
   padding: 1rem 1.2rem 1.1rem;
 }
 
-.blog-card-title {
+.blog-title {
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-.blog-card:hover .blog-card-title {
+.blog-slide:hover .blog-title {
   color: var(--global-theme-color);
 }
 
-.blog-card-text {
+.blog-text {
   margin: 0.25rem 0 0.75rem;
   font-size: 0.95rem;
   line-height: 1.5;
   color: var(--global-text-color-light);
 }
 
-.blog-card-date {
+.blog-date {
   margin-top: auto;
   font-size: 0.82rem;
   color: var(--global-text-color-light);
 }
 
+.blog-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  margin-top: 0.9rem;
+}
+
+.blog-nav[hidden] {
+  display: none;
+}
+
+.blog-nav button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.blog-nav button[data-step] {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--global-divider-color);
+  border-radius: 50%;
+  color: var(--global-text-color);
+}
+
+.blog-nav button[data-step]:hover {
+  border-color: var(--global-theme-color);
+  color: var(--global-theme-color);
+}
+
+.blog-nav button:focus-visible {
+  outline: 3px solid var(--global-theme-color);
+  outline-offset: 2px;
+}
+
+.blog-dots {
+  display: flex;
+}
+
+.blog-dots button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.blog-dots button::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background-color: var(--global-text-color-light);
+  opacity: 0.4;
+  transition: width 0.2s ease, opacity 0.2s ease;
+}
+
+.blog-dots button[aria-current=true]::before {
+  width: 20px;
+  background-color: var(--global-theme-color);
+  opacity: 1;
+}
+
+@media (max-width: 767.98px) {
+  .blog-slide {
+    flex-basis: 100%;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .blog-card,
-  .blog-card-cover img {
+  .blog-track {
+    scroll-behavior: auto;
+  }
+  .blog-cover img {
     transition: none;
   }
-  .blog-card:hover,
-  .blog-card:hover .blog-card-cover img {
+  .blog-slide:hover .blog-cover img {
     transform: none;
   }
 }

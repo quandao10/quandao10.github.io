@@ -38,7 +38,7 @@
     
     <link rel="shortcut icon" href="data:image/svg+xml,&lt;svg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20100%20100%22&gt;&lt;text%20y=%22.9em%22%20font-size=%2290%22&gt;%F0%9F%8C%80&lt;/text&gt;&lt;/svg&gt;">
     
-    <link rel="stylesheet" href="/assets/css/main.css?v=1797745047">
+    <link rel="stylesheet" href="/assets/css/main.css?v=1797745146">
     <link rel="canonical" href="https://quandao10.github.io/">
 
     <!-- Dark Mode -->
@@ -168,28 +168,69 @@
 
           <!-- Selected blogs -->
           <h2 class="section-title">Selected Blogs <a class="section-more" href="/blog/">all blogs →</a>
-</h2>          <div class="blog-cards">
-            
-            
-            <a class="blog-card" href="/pixel-perceiver/">
-              <span class="blog-card-cover"><img src="/assets/img/blog/pixel-perceiver.jpg" alt="" width="960" height="540"></span>
-              <span class="blog-card-body">
-                <span class="blog-card-title">Pixel Perceiver</span>
-                <span class="blog-card-text">Turning a pretrained latent video model into one that generates pixels directly.</span>
-                <span class="blog-card-date">December 19, 2026</span>
-              </span>
-            </a>
-            
-            <a class="blog-card" href="/blog/2026/semantic-detour-flow/">
-              <span class="blog-card-cover"><img src="/assets/img/blog/semantic-detour-flow.jpg" alt="" width="960" height="540"></span>
-              <span class="blog-card-body">
-                <span class="blog-card-title">Semantic Detour Flow</span>
-                <span class="blog-card-text">Pixel diffusion that decides semantics first and fills in the detail later.</span>
-                <span class="blog-card-date">November 23, 2026</span>
-              </span>
-            </a>
-            
+</h2>          
+          <div class="blog-carousel" role="group" aria-roledescription="carousel" aria-label="Selected blogs">
+            <div class="blog-track">
+              
+              <a class="blog-slide" href="/pixel-perceiver/">
+                <span class="blog-cover"><img src="/assets/img/blog/pixel-perceiver.jpg" alt="" width="960" height="540"></span>
+                <span class="blog-body">
+                  <span class="blog-title">Pixel Perceiver</span>
+                  <span class="blog-text">Turning a pretrained latent video model into one that generates pixels directly.</span>
+                  <span class="blog-date">December 19, 2026</span>
+                </span>
+              </a>
+              
+              <a class="blog-slide" href="/blog/2026/semantic-detour-flow/">
+                <span class="blog-cover"><img src="/assets/img/blog/semantic-detour-flow.jpg" alt="" width="960" height="540"></span>
+                <span class="blog-body">
+                  <span class="blog-title">Semantic Detour Flow</span>
+                  <span class="blog-text">Pixel diffusion that decides semantics first and fills in the detail later.</span>
+                  <span class="blog-date">November 23, 2026</span>
+                </span>
+              </a>
+              
+            </div>
+            <div class="blog-nav" hidden>
+              <button type="button" data-step="-1" aria-label="Previous blogs"><svg width="18" height="18" viewbox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 6.5 10l6 6"></path></svg></button>
+              <span class="blog-dots"></span>
+              <button type="button" data-step="1" aria-label="Next blogs"><svg width="18" height="18" viewbox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4 6 6-6 6"></path></svg></button>
+            </div>
           </div>
+          <script>
+          (function () {
+            var root = document.querySelector('.blog-carousel'), track = root.querySelector('.blog-track');
+            var nav = root.querySelector('.blog-nav'), dots = root.querySelector('.blog-dots'), slides = track.children;
+            var pages = 0, width = 0;
+            function current() {
+              if (track.scrollLeft >= track.scrollWidth - track.clientWidth - 2) { return pages - 1; }
+              return Math.min(pages - 1, Math.round(track.scrollLeft / width));
+            }
+            function mark() { var c = current(); for (var k = 0; k < dots.children.length; k++) { dots.children[k].setAttribute('aria-current', k === c ? 'true' : 'false'); } }
+            function show(n) { track.scrollTo({ left: (n + pages) % pages * width }); }
+            function layout() {
+              var step = slides.length > 1 ? slides[1].offsetLeft - slides[0].offsetLeft : track.clientWidth;
+              var per = Math.max(1, Math.round(track.clientWidth / step)), n = Math.ceil(slides.length / per);
+              width = per * step;
+              if (n !== pages) {
+                pages = n;
+                dots.innerHTML = '';
+                for (var k = 0; k < n; k++) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-page', k); b.setAttribute('aria-label', 'Page ' + (k + 1) + ' of ' + n); dots.appendChild(b); }
+              }
+              nav.hidden = n < 2;
+              mark();
+            }
+            nav.addEventListener('click', function (e) {
+              var b = e.target.closest('button');
+              if (!b) { return; }
+              if (b.hasAttribute('data-step')) { show(current() + Number(b.getAttribute('data-step'))); } else { show(Number(b.getAttribute('data-page'))); }
+            });
+            track.addEventListener('scroll', mark, { passive: true });
+            window.addEventListener('resize', layout);
+            window.addEventListener('load', layout);
+            layout();
+          })();
+          </script>
 
 
           <!-- News -->
@@ -826,7 +867,7 @@ Last updated: December 20, 2026.
     
   <!-- Medium Zoom JS -->
   <script defer src="https://cdn.jsdelivr.net/npm/medium-zoom@1.0.8/dist/medium-zoom.min.js" integrity="sha256-7PhEpEWEW0XXQ0k6kQrPKwuoIomz8R8IYyuU1Qew4P8=" crossorigin="anonymous"></script>
-  <script defer src="/assets/js/zoom.js?v=1797745047"></script>
+  <script defer src="/assets/js/zoom.js?v=1797745146"></script>
 
   <!-- Bootstrap Table -->
   <script defer src="https://unpkg.com/bootstrap-table@1.21.4/dist/bootstrap-table.min.js"></script>
