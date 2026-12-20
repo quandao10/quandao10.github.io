@@ -1,13 +1,54 @@
-          <div class="blog-cards">
-            {% assign picks = site.posts | where: "selected", true %}
-            {% for post in picks %}
-            <a class="blog-card" href="{{ post.redirect | default: post.url | relative_url }}">
-              <span class="blog-card-cover"><img src="{{ post.cover | relative_url }}" alt="" width="960" height="540"></span>
-              <span class="blog-card-body">
-                <span class="blog-card-title">{{ post.title }}</span>
-                <span class="blog-card-text">{{ post.card_text | default: post.description }}</span>
-                <span class="blog-card-date">{{ post.date | date: "%B %-d, %Y" }}</span>
-              </span>
-            </a>
-            {% endfor %}
+          {% assign picks = site.posts | where: "selected", true %}
+          <div class="blog-carousel" role="group" aria-roledescription="carousel" aria-label="Selected blogs">
+            <div class="blog-track">
+              {% for post in picks %}
+              <a class="blog-slide" href="{{ post.redirect | default: post.url | relative_url }}">
+                <span class="blog-cover"><img src="{{ post.cover | relative_url }}" alt="" width="960" height="540"></span>
+                <span class="blog-body">
+                  <span class="blog-title">{{ post.title }}</span>
+                  <span class="blog-text">{{ post.card_text | default: post.description }}</span>
+                  <span class="blog-date">{{ post.date | date: "%B %-d, %Y" }}</span>
+                </span>
+              </a>
+              {% endfor %}
+            </div>
+            <div class="blog-nav" hidden>
+              <button type="button" data-step="-1" aria-label="Previous blogs"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 6.5 10l6 6"/></svg></button>
+              <span class="blog-dots"></span>
+              <button type="button" data-step="1" aria-label="Next blogs"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4 6 6-6 6"/></svg></button>
+            </div>
           </div>
+          <script>
+          (function () {
+            var root = document.querySelector('.blog-carousel'), track = root.querySelector('.blog-track');
+            var nav = root.querySelector('.blog-nav'), dots = root.querySelector('.blog-dots'), slides = track.children;
+            var pages = 0, width = 0;
+            function current() {
+              if (track.scrollLeft >= track.scrollWidth - track.clientWidth - 2) { return pages - 1; }
+              return Math.min(pages - 1, Math.round(track.scrollLeft / width));
+            }
+            function mark() { var c = current(); for (var k = 0; k < dots.children.length; k++) { dots.children[k].setAttribute('aria-current', k === c ? 'true' : 'false'); } }
+            function show(n) { track.scrollTo({ left: (n + pages) % pages * width }); }
+            function layout() {
+              var step = slides.length > 1 ? slides[1].offsetLeft - slides[0].offsetLeft : track.clientWidth;
+              var per = Math.max(1, Math.round(track.clientWidth / step)), n = Math.ceil(slides.length / per);
+              width = per * step;
+              if (n !== pages) {
+                pages = n;
+                dots.innerHTML = '';
+                for (var k = 0; k < n; k++) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-page', k); b.setAttribute('aria-label', 'Page ' + (k + 1) + ' of ' + n); dots.appendChild(b); }
+              }
+              nav.hidden = n < 2;
+              mark();
+            }
+            nav.addEventListener('click', function (e) {
+              var b = e.target.closest('button');
+              if (!b) { return; }
+              if (b.hasAttribute('data-step')) { show(current() + Number(b.getAttribute('data-step'))); } else { show(Number(b.getAttribute('data-page'))); }
+            });
+            track.addEventListener('scroll', mark, { passive: true });
+            window.addEventListener('resize', layout);
+            window.addEventListener('load', layout);
+            layout();
+          })();
+          </script>
