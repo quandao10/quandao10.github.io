@@ -5,4 +5,4 @@ inline: true
 related_posts: false
 ---
 
-Two papers are accepted to **NeurIPS 2026**: **FlashControl**, a one-step controllable generator distilled from single-stream teachers, and **Deltafugue**, on algorithmic length generalization.
+Two papers are accepted to **NeurIPS 2026**: **FlashControl**, a one-step controllable generator distilled from single-stream teachers, and **DeltaFugue**, on algorithmic length generalization.
