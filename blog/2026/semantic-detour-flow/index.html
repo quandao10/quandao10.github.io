@@ -366,7 +366,7 @@ document.querySelector('.details').addEventListener('keydown',function(e){if(e.k
 function toRef(){var m=/^#ref-\d+$/.exec(location.hash);if(m){document.getElementById('refs').open=true;document.querySelector(m[0]).scrollIntoView({block:'center'})}}
 window.addEventListener('hashchange',toRef);toRef();
 var tip=document.querySelector('.tip');each(document.querySelectorAll('[data-tip]'),function(g){g.addEventListener('pointerenter',function(){var r=g.querySelector('.hit').getBoundingClientRect();tip.textContent=g.getAttribute('data-tip');tip.hidden=false;var w=tip.offsetWidth/2+8;tip.style.left=Math.max(w,Math.min(innerWidth-w,r.left+r.width/2))+'px';tip.style.top=r.top+r.height/2+'px'});g.addEventListener('pointerleave',function(){tip.hidden=true})});window.addEventListener('scroll',function(){tip.hidden=true},{passive:true});
-var pv=document.querySelector('.path');new IntersectionObserver(function(en){if(en[0].isIntersecting){var q=pv.play();if(q)q.catch(function(){})}else pv.pause()},{threshold:.3}).observe(pv);
+var pv=document.querySelector('.path');new IntersectionObserver(function(en){if(en[0].isIntersecting){var q=pv.play();if(q)q.catch(function(){})}else pv.pause()},{threshold:.3}).observe(pv.parentNode);
 })();
 </script>
 </body>
