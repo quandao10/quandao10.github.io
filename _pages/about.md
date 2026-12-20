@@ -12,6 +12,7 @@ profile:
     <p><i class="fas fa-envelope"></i>&nbsp; kevinquandao10 [at] gmail.com</p>
     <p><i class="fas fa-university"></i>&nbsp; Rutgers University, NJ</p>
 
+selected_blogs: true  # image cards for posts marked "selected: true"
 news: true  # includes a list of news items
 latest_posts: false  # includes a list of the newest posts
 selected_papers: true # includes a list of papers marked as "selected={true}"

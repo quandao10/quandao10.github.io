@@ -7,6 +7,9 @@ tags: diffusion video-generation pixel-space generative-models
 categories: research
 giscus_comments: false
 related_posts: false
+selected: true
+cover: /assets/img/blog/pixel-perceiver.jpg
+card_text: Turning a pretrained latent video model into one that generates pixels directly.
 redirect: /pixel-perceiver/
 ---
 

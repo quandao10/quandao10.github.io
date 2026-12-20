@@ -8,6 +8,9 @@ categories: research
 giscus_comments: false
 related_posts: false
 permalink: /blog/2026/semantic-detour-flow/post/
+selected: true
+cover: /assets/img/blog/semantic-detour-flow.jpg
+card_text: Pixel diffusion that decides semantics first and fills in the detail later.
 redirect: /blog/2026/semantic-detour-flow/
 ---
 

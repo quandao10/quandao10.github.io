@@ -1,0 +1,13 @@
+          <div class="blog-cards">
+            {% assign picks = site.posts | where: "selected", true %}
+            {% for post in picks %}
+            <a class="blog-card" href="{{ post.redirect | default: post.url | relative_url }}">
+              <span class="blog-card-cover"><img src="{{ post.cover | relative_url }}" alt="" width="960" height="540"></span>
+              <span class="blog-card-body">
+                <span class="blog-card-title">{{ post.title }}</span>
+                <span class="blog-card-text">{{ post.card_text | default: post.description }}</span>
+                <span class="blog-card-date">{{ post.date | date: "%B %-d, %Y" }}</span>
+              </span>
+            </a>
+            {% endfor %}
+          </div>

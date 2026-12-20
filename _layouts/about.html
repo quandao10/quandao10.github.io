@@ -40,6 +40,12 @@ layout: default
             {{ content }}
           </div>
 
+          <!-- Selected blogs -->
+          {% if page.selected_blogs -%}
+            <h2 class="section-title">Selected Blogs <a class="section-more" href="{{ '/blog/' | relative_url }}">all blogs &rarr;</a></h2>
+            {%- include selected_blogs.html %}
+          {%- endif %}
+
           <!-- News -->
           {% if page.news and site.announcements.enabled -%}
             <h2 class="section-title">News <a class="section-more" href="{{ '/news/' | relative_url }}">all news &rarr;</a></h2>
