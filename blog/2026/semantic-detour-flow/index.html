@@ -1,2069 +1,300 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Semantic Detour Flow: Pixel Diffusion that Decides Semantics First</title>
+<meta name="description" content="A pixel-space diffusion model that follows DINOv2 features at high noise and moves to pixels at low noise, with no decoder.">
+<meta property="og:title" content="Semantic Detour Flow">
+<meta property="og:description" content="Pixel diffusion that decides semantics first.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://quandao10.github.io/blog/2026/semantic-detour-flow/">
+<meta property="og:image" content="https://quandao10.github.io/assets/img/detour/teaser.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 24C12 24 10 8 18 8h8' fill='none' stroke='%232563c9' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--ink:#1a2233;--mut:#5b6678;--line:#e1e5ec;--blue:#2563c9;--soft:#f5f7fa}
+*{box-sizing:border-box}
+html{color-scheme:light;scroll-behavior:smooth}
+body{margin:0;background:#fff;color:var(--ink);font:400 17px/1.65 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{width:min(1120px,100% - 40px);margin-inline:auto}
+.text{max-width:760px;margin-inline:auto}
+header{text-align:center;padding:72px 0 0}
+h1{font-size:clamp(40px,6vw,62px);line-height:1.05;letter-spacing:-.03em;font-weight:700;margin:0}
+.sub{font-size:clamp(19px,2.4vw,25px);line-height:1.35;color:var(--mut);margin:16px auto 0;max-width:720px;text-wrap:balance}
+.authors{margin:28px 0 0;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 26px;font-weight:500}
+.authors a{color:inherit;text-decoration-color:#b9c3d3;text-underline-offset:4px}
+sup{font-size:.68em;line-height:0;color:var(--mut);margin-left:1px}
+.aff{color:var(--mut);font-size:15px;margin:6px 0 0}
+.links{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin:26px 0 0}
+.links span{border:1px solid var(--line);border-radius:8px;padding:7px 16px;font-size:15px;font-weight:500;color:var(--mut);background:var(--soft)}
+.lead{display:grid;grid-template-columns:1.22fr 1fr;gap:44px;align-items:center;margin-top:48px}
+.lead figure{margin:0}.overview{margin:0;font-size:17px}
+.intro{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:1296/720;background:#10141c;box-shadow:0 14px 40px rgba(26,34,51,.16)}
+.intro video{width:100%;height:100%;display:block}
+.intro button{position:absolute;left:18px;bottom:18px;border:0;border-radius:999px;padding:11px 22px 11px 16px;background:var(--blue);color:#fff;font:600 16px Inter,system-ui,sans-serif;display:flex;align-items:center;gap:8px;cursor:pointer;box-shadow:0 6px 22px rgba(0,0,0,.3);transition:transform .15s}
+.intro button:hover{transform:scale(1.07)}.intro button[hidden]{display:none}
+figcaption{margin-top:12px;font-size:15px;color:var(--mut)}figcaption b{color:var(--ink);font-weight:600}
+section{margin-top:72px}
+h2{font-size:29px;line-height:1.2;letter-spacing:-.02em;font-weight:700;text-align:center;margin:0 0 22px}
+.note{color:var(--mut);font-size:15px;text-align:center;margin:14px auto 0;max-width:760px}
+.carousel{position:relative}
+.cmps{display:grid;grid-template-columns:1fr 1fr;gap:34px 40px}.cmps figure{margin:0}.cmps figcaption{margin:0 0 8px;font-size:18px;font-weight:600;color:var(--ink)}
+.cmp{display:grid;grid-template-columns:88px repeat(3,1fr);gap:5px;align-items:center}.cmp span{font-size:13px;color:var(--mut)}.cmp b{white-space:nowrap;font-size:14px;font-weight:600;line-height:1.3}
+.cmp img,.cmp div{display:block;width:100%;aspect-ratio:298/165;object-fit:cover;border-radius:4px}
+.points{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin-top:30px}
+.points h3{display:flex;align-items:center;gap:4px;font-size:18px;font-weight:600;margin:0 0 6px}.points p{margin:0;font-size:16px;line-height:1.6;color:var(--mut)}
+.points i{width:16px;height:16px;border-radius:4px;background:var(--blue)}.points i.m{width:8px;border-radius:3px;background:#e07a2c}.points i.t{background:#3f9a6b}.points i:last-of-type{margin-right:6px}
+.lede{color:var(--mut);text-align:center;margin:-10px auto 22px;max-width:700px}
+.view{overflow:hidden;border-radius:12px;touch-action:pan-y}
+.track{display:flex;transition:transform .45s cubic-bezier(.3,.7,.2,1)}
+.grid{aspect-ratio:1120/422;gap:8px}
+.page{flex:0 0 100%;aspect-ratio:1120/422;gap:8px;visibility:hidden;transition:visibility 0s .45s}
+.page.on{visibility:visible;transition-delay:0s}
+.videos{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr)}
+.videos.lengths{grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr)}.lengths .tile span{padding:18px 10px 6px;font-size:13px}
+.images{display:flex;flex-direction:column}
+.row{flex:1 1 0;min-height:0;display:flex;gap:8px}
+.tile{position:relative;display:block;min-width:0;min-height:0;padding:0;border:0;border-radius:6px;overflow:hidden;background:#10141c;cursor:zoom-in;font:inherit}
+.tile video,.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.tile span{position:absolute;inset:auto 0 0;padding:26px 12px 9px;text-align:left;color:#fff;font-size:14px;font-weight:500;line-height:1.3;background:linear-gradient(transparent,rgba(8,12,20,.72))}
+.tile:focus-visible,.nav button:focus-visible,.copy:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.nav{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:16px}
+.nav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;display:grid;place-items:center}
+.nav button:hover{border-color:var(--blue);color:var(--blue)}
+.nav p{margin:0;min-width:270px;text-align:center;font-size:15px;color:var(--mut)}
+.nav b{color:var(--ink);font-weight:600}
+.method{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:12px;background:#fff}
+.scroll{overflow-x:auto}
+table{width:100%;max-width:860px;margin:0 auto;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}
+th,td{padding:11px 14px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:400}
+thead th{color:var(--mut);font-size:14px;font-weight:500;border-bottom-color:#b9c3d3}
+th:first-child{text-align:left} th:nth-child(2),td:nth-child(2){text-align:left}
+td b{font-weight:700}td small{display:block;font-size:12.5px;line-height:1.3;color:var(--mut)}
+.ours th,.ours td{background:#edf3fd;border-bottom-color:#c9d9f5} .ours th{font-weight:600}
+.bib{position:relative;max-width:860px;margin:0 auto}
+pre{margin:0;padding:20px 22px;background:var(--soft);border:1px solid var(--line);border-radius:10px;overflow-x:auto;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.copy{position:absolute;top:12px;right:12px;border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 13px;font:500 14px Inter,system-ui,sans-serif;color:var(--ink);cursor:pointer}
+footer{height:80px}
+dialog{border:0;padding:0;background:none;max-width:94vw;max-height:94vh;overflow:visible}
+dialog::backdrop{background:rgba(12,16,24,.86)}
+dialog video,dialog img{display:block;max-width:94vw;max-height:86vh;border-radius:10px}
+dialog video{width:min(1100px,94vw)} dialog img{height:min(760px,86vh);width:auto;object-fit:contain}
+dialog button{position:absolute;right:0;top:-46px;width:40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:24px;line-height:1;cursor:pointer}
+@media(max-width:700px){body{font-size:16px}header{padding-top:44px}section{margin-top:54px}.lead{grid-template-columns:minmax(0,1fr);gap:24px;margin-top:34px}
+.page,.grid{aspect-ratio:4/5}.points{grid-template-columns:1fr;gap:20px}.cmps{grid-template-columns:1fr}.cmp{grid-template-columns:72px repeat(3,1fr)}.cmp b{font-size:12px}.cmp span{font-size:11.5px}.videos{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(3,1fr)}.videos.lengths{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(6,1fr)}
+.images{flex-direction:row;flex-wrap:wrap}.row{display:contents}.images .tile{flex:1 1 calc(50% - 4px)!important;height:calc(25% - 6px)}.images .row .tile:nth-child(5){display:none}
+.tile span{font-size:12px;padding:20px 8px 6px}.nav p{min-width:0;flex:1}th,td{padding:10px 7px;font-size:15px}thead th{font-size:13px;vertical-align:bottom}th{white-space:normal}table{table-layout:auto}td{font-size:15px}th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){display:none}}
+@media(prefers-reduced-motion:reduce){.track{transition:none}html{scroll-behavior:auto}}
 
-  <!-- Head -->
-  <head>
-<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">    <!-- Metadata, OpenGraph and Schema.org -->
-    
-
-    <!-- Standard metadata -->
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>Semantic Detour Flow | Quan Dao</title>
-    <meta name="author" content="Quan  Dao">
-    <meta name="description" content="Pixel diffusion that decides semantics first — a flow that follows frozen DINOv2 features at high noise and hands over to pixels at low noise.">
-    <meta name="keywords" content="Quan Dao, diffusion models, flow matching, generative models, efficient generative modeling, Rutgers">
-
-
-    <!-- Bootstrap & MDB -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.1/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha256-DF7Zhf293AJxJNTmh5zhoYYIMs2oXitRfBjY+9L//AY=" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mdbootstrap@4.20.0/css/mdb.min.css" integrity="sha256-jpjYvU3G3N6nrrBwXJoVEYI/0zw8htfFnhT9ljN3JJw=" crossorigin="anonymous">
-
-    <!-- Bootstrap Table -->
-    <link defer rel="stylesheet" href="https://unpkg.com/bootstrap-table@1.21.4/dist/bootstrap-table.min.css">
-
-    <!-- Fonts & Icons -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5.15.4/css/all.min.css" integrity="sha256-mUZM63G8m73Mcidfrv5E+Y61y7a12O5mW4ezU3bxqW4=" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/academicons@1.9.1/css/academicons.min.css" integrity="sha256-i1+4qU2G2860dGGIOJscdC30s9beBXjFfzjWLjBRsBg=" crossorigin="anonymous">
-    <link rel="stylesheet" type="text/css" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Source+Serif+4:wght@400;600&amp;display=swap">
-
-    <!-- Code Syntax Highlighting -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jwarby/jekyll-pygments-themes@master/github.css" media="" id="highlight_theme_light">
-
-    
-    <!-- Sidebar Table of Contents -->
-    <link href="https://cdn.rawgit.com/afeld/bootstrap-toc/v1.0.1/dist/bootstrap-toc.min.css" rel="stylesheet">
-    
-
-    <!-- Styles -->
-    
-    <link rel="shortcut icon" href="data:image/svg+xml,&lt;svg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20100%20100%22&gt;&lt;text%20y=%22.9em%22%20font-size=%2290%22&gt;%F0%9F%8C%80&lt;/text&gt;&lt;/svg&gt;">
-    
-    <link rel="stylesheet" href="/assets/css/main.css?v=1797729129">
-    <link rel="canonical" href="https://quandao10.github.io/blog/2026/semantic-detour-flow/">
-
-    <!-- Dark Mode -->
-    
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jwarby/jekyll-pygments-themes@master/native.css" media="none" id="highlight_theme_dark">
-
-    <script src="/assets/js/theme.js"></script>
-    <script src="/assets/js/dark_mode.js"></script>
-    
-
-  </head>
-
-  <!-- Body -->
-  <body class="fixed-top-nav sticky-bottom-footer">
-
-    <!-- Header -->
-    <header>
-
-      <!-- Nav Bar -->
-      <nav id="navbar" class="navbar navbar-light navbar-expand-sm fixed-top">
-        <div class="container">
-          <a class="navbar-brand title font-weight-lighter" href="/">Quan Dao</a>
-          <!-- Navbar Toggle -->
-          <button class="navbar-toggler collapsed ml-auto" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="sr-only">Toggle navigation</span>
-            <span class="icon-bar top-bar"></span>
-            <span class="icon-bar middle-bar"></span>
-            <span class="icon-bar bottom-bar"></span>
-          </button>
-
-          <div class="collapse navbar-collapse text-right" id="navbarNav">
-            <ul class="navbar-nav ml-auto flex-nowrap">
-
-              <!-- About -->
-              <li class="nav-item ">
-                <a class="nav-link" href="/">About</a>
-              </li>
-              
-              <!-- Blog -->
-              <li class="nav-item active">
-                <a class="nav-link" href="/blog/">Blogs<span class="sr-only">(current)</span></a>
-              </li>
-
-              <!-- Other pages -->
-              <li class="nav-item ">
-                <a class="nav-link" href="/publications/">Publications</a>
-              </li>
-              <li class="nav-item ">
-                <a class="nav-link" href="/resume/">CV</a>
-              </li>
-
-              <!-- Toogle theme mode -->
-              <li class="toggle-container">
-                <button id="light-toggle" title="Change theme">
-                  <i class="fas fa-moon"></i>
-                  <i class="fas fa-sun"></i>
-                </button>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </nav>
-
-      <!-- Scrolling Progress Bar -->
-      <progress id="progress" value="0">
-        <div class="progress-container">
-          <span class="progress-bar"></span>
-        </div>
-      </progress>
-    </header>
-
-
-    <!-- Content -->
-    <div class="container mt-5">
-      
-        
-        <div class="row">
-          <!-- sidebar, which will move to the top on a small screen -->
-          <div class="col-sm-3">
-            <nav id="toc-sidebar" class="sticky-top"></nav>
-          </div>
-          <!-- main content area -->
-          <div class="col-sm-9">
-            <!-- _layouts/post.html -->
-<!-- Page/Post style -->
-<style type="text/css">
-  .detour-grid {
-  column-count: 4;
-  column-gap: 10px;
-  margin: 1.5rem 0;
-} @media (max-width: 900px) { .detour-grid { column-count: 3; } } @media (max-width: 600px) { .detour-grid { column-count: 2; } } .detour-grid img {
-  width: 100%;
-  margin: 0 0 10px;
-  border-radius: 6px;
-  display: block;
-  break-inside: avoid;
-  cursor: zoom-in;
-  transition: transform .18s ease, box-shadow .18s ease;
-} .detour-grid img:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(0,0,0,.18);
-} .detour-fig { margin: 1.8rem 0; } .detour-fig img { width: 100%; height: auto; display: block; border-radius: 4px; cursor: zoom-in; } .detour-fig figcaption {
-  font-size: .88rem;
-  opacity: .72;
-  margin-top: .5rem;
-  text-align: left;
-} .detour-video { width: 100%; margin: 1.8rem 0; } .detour-video video {
-  width: 100%;
-  height: auto;
-  display: block;
-  border-radius: 4px;
-  background: #faf9f7;
-} .detour-num {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.6rem;
-  margin: 1.6rem 0;
-} .detour-num div { min-width: 0; } .detour-num .v { font-size: 1.9rem; font-weight: 600; line-height: 1.1; } .detour-num .k { font-size: .82rem; text-transform: uppercase; letter-spacing: .06em; opacity: .68; } table.detour td, table.detour th { padding: .35rem .6rem; } .detour-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  justify-content: center;
-  margin: 1.4rem 0 .4rem;
-} .detour-links a, .detour-links span {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  padding: .42rem .95rem;
-  border: 1px solid var(--global-divider-color);
-  border-radius: 999px;
-  font-size: .88rem;
-  line-height: 1;
-  text-decoration: none;
-  color: var(--global-text-color);
-  transition: border-color .18s ease, color .18s ease;
-} .detour-links a:hover { border-color: var(--global-theme-color); color: var(--global-theme-color); } .detour-links span { opacity: .55; cursor: default; } .detour-links .soon {
-  font-size: .68rem;
-  text-transform: uppercase;
-  letter-spacing: .07em;
-  opacity: .75;
-} .dt-wrap { margin: 1.5rem 0; } .dt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; } table.dt {
-  width: 100%;
-  margin: 0;
-  border-collapse: collapse;
-  font-size: .84rem;
-  font-variant-numeric: tabular-nums;
-} table.dt th, table.dt td {
-  padding: .34rem .55rem;
-  border: 0;
-  white-space: nowrap;
-} table.dt thead th {
-  font-size: .7rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: .055em;
-  opacity: .6;
-  text-align: right;
-  border-bottom: 1px solid var(--global-divider-color);
-  vertical-align: bottom;
-} table.dt thead th:first-child { text-align: left; } table.dt thead th.grp {
-  text-align: center;
-  border-bottom: 0;
-  padding-bottom: .1rem;
-  opacity: .45;
-} table.dt thead tr.grp-row th.grp { border-bottom: 1px solid var(--global-divider-color); } table.dt td { text-align: right; } table.dt td:first-child { text-align: left; } table.dt tbody tr.sec td {
-  font-size: .68rem;
-  text-transform: uppercase;
-  letter-spacing: .06em;
-  opacity: .5;
-  padding-top: .7rem;
-  padding-bottom: .1rem;
-} table.dt tbody tr.latent td { opacity: .5; } table.dt tbody tr.ours td {
-  font-weight: 600;
-  background: var(--global-code-bg-color);
-} table.dt tbody tr.ours td:first-child { box-shadow: inset 2px 0 0 var(--global-theme-color); } table.dt tbody tr + tr td { border-top: 1px solid rgba(128,128,128,.12); } table.dt tbody tr.sec td, table.dt tbody tr.sec + tr td { border-top: 0; } table.dt .u { opacity: .35; } .dt-cap {
-  font-size: .76rem;
-  opacity: .6;
-  margin: .5rem 0 0;
-  white-space: normal;
-} @media (max-width: 640px) {
-  table.dt { font-size: .76rem; }
-  table.dt th, table.dt td { padding: .3rem .4rem; }
-} table.dt .gsep { border-left: 1px solid rgba(128,128,128,.22); } table.dt thead th.grp.gsep { border-left: 1px solid rgba(128,128,128,.22); } .cit { font-size: .62em; vertical-align: super; line-height: 0; margin-left: .1em; } .cit a { text-decoration: none; opacity: .75; } .cit a:hover { opacity: 1; } table.dt .cit { opacity: .6; } ol.dt-refs {
-  font-size: .82rem;
-  line-height: 1.5;
-  opacity: .85;
-  padding-left: 1.4rem;
-} ol.dt-refs li { margin-bottom: .3rem; } ol.dt-refs li:target { background: var(--global-code-bg-color); } .detour-note {
-  font-size: .82rem;
-  opacity: .7;
-  margin: -.4rem 0 1.4rem;
-} .detour-feedback {
-  border-left: 3px solid var(--global-theme-color);
-  padding: .1rem 0 .1rem 1rem;
-  margin: 2rem 0 .5rem;
-} .detour-authors {
-  margin: 0 0 1.8rem;
-  padding-bottom: 1.2rem;
-  border-bottom: 1px solid rgba(128,128,128,.22);
-} .detour-authors .names {
-  font-size: 1.05rem;
-  line-height: 1.75;
-} .detour-authors .names sup { font-size: .72em; opacity: .75; padding-left: .1em; } .detour-authors .affil {
-  font-size: .88rem;
-  opacity: .72;
-  margin-top: .5rem;
-  line-height: 1.6;
-} .detour-authors .affil sup { padding-right: .15em; } .in-grid {
-  display: grid;
-  gap: 12px;
-  margin: 1.4rem 0 2rem;
-} .in-grid-256 { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .in-grid-512 { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } .in-grid figure { margin: 0; } .in-grid img {
-  width: 100%;
-  height: auto;
-  display: block;
-  border-radius: 5px;
-  cursor: zoom-in;
-  image-rendering: auto;
-} .in-grid figcaption {
-  font-size: .76rem;
-  opacity: .66;
-  margin-top: .3rem;
-  text-align: center;
-  line-height: 1.3;
-}
-
+.top{display:flex;justify-content:space-between;align-items:center;padding:18px 0;font-size:15px}.top a{color:var(--mut);text-decoration:none;font-weight:500}.top a:hover{color:var(--blue)}.top a:first-child{color:var(--ink);font-weight:600}
+header{padding-top:44px}.links a{border:1px solid var(--line);border-radius:8px;padding:8px 18px;font-size:15px;font-weight:500;color:var(--ink);background:#fff;text-decoration:none}.links a:hover{border-color:var(--blue);color:var(--blue)}.links a:first-child{background:var(--blue);border-color:var(--blue);color:#fff}
+.intro{aspect-ratio:16/9}.page,.view .page.images{aspect-ratio:1120/500}
+.page.squares{aspect-ratio:1120/316;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr}
+.pathbox{position:relative;overflow:hidden;aspect-ratio:1920/718;border:1px solid var(--line);border-radius:12px;background:#fafaf6}.path{position:absolute;left:0;top:-42.1%;width:100%;height:auto;aspect-ratio:16/9;display:block}
+.points i.f{background:#2a6db0}.points i.p{background:#d9733a}
+.bars{display:grid;grid-template-columns:repeat(3,1fr);gap:40px}.bar h3{font-size:18px;font-weight:600;margin:0}.bar p{margin:2px 0 14px;font-size:14.5px;color:var(--mut)}
+.bar div{position:relative;display:grid;grid-template-columns:78px 1fr 48px;gap:8px;align-items:center;margin-top:8px;font-size:15px}.bar i{display:block;height:20px;border-radius:0 4px 4px 0;background:#b6bfcc}.bar .d i{background:var(--blue)}.bar b{font-weight:600;font-variant-numeric:tabular-nums}.bar span{color:var(--mut)}.bar .d span{color:var(--ink);font-weight:600}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:34px}.charts figure{margin:0;min-width:0}.charts figcaption{margin:0 0 6px;font-size:17px;font-weight:600;color:var(--ink)}
+svg text{font:400 12.5px Inter,system-ui,sans-serif;fill:#3d4759;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}svg .ax{fill:var(--mut);font-size:12.5px}svg .g{stroke:#e9ecf1;stroke-width:1}.pix circle{fill:#4d5668;stroke:#fff;stroke-width:1.5}.lat rect{fill:#fff;stroke:#8b95a6;stroke-width:1.5}.lat text{fill:#707a8b}.our circle{fill:var(--blue);stroke:#fff;stroke-width:2}.our text,svg .on{font-weight:700;font-size:14px;fill:var(--ink)}.ol{stroke:var(--blue);stroke-width:2.5}svg .hit{fill:transparent;stroke:none}
+.key{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 26px;font-size:14.5px;color:var(--mut);margin:0 0 14px}.key span{display:flex;align-items:center;gap:8px}.key i{width:11px;height:11px;border-radius:50%;background:#4d5668}.key .o{background:var(--blue)}.key .l{border-radius:0;background:#fff;border:1.5px solid #8b95a6}
+.tip{position:fixed;z-index:9;pointer-events:none;background:var(--ink);color:#fff;font-size:13.5px;line-height:1.4;padding:6px 11px;border-radius:7px;white-space:nowrap;transform:translate(-50%,calc(-100% - 14px))}.tip[hidden]{display:none}
+.more{margin-top:44px}
+.bench tr.sep th,.bench tr.sep td{border-top:1px solid #b9c3d3}
+details{border-bottom:1px solid var(--line)}.details{max-width:940px;margin:0 auto;border-top:1px solid var(--line)}
+summary{display:flex;align-items:baseline;gap:14px;padding:17px 34px 17px 4px;cursor:pointer;list-style:none;position:relative}summary::-webkit-details-marker{display:none}summary span{font-weight:600;font-size:18px}summary small{font-size:15px;color:var(--mut)}summary:hover span{color:var(--blue)}
+summary::after{content:"";position:absolute;right:10px;top:50%;width:9px;height:9px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:translateY(-70%) rotate(45deg);transition:transform .2s}details[open]>summary::after{transform:translateY(-30%) rotate(225deg)}summary:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.body{padding:2px 4px 30px}.body p{margin:0 0 14px}.body h3{font-size:17px;font-weight:600;margin:26px 0 8px}.body h3:first-child{margin-top:0}.body .cap,.body figcaption{font-size:14.5px;color:var(--mut);margin:10px 0 0}.body p+.scroll{margin-top:18px}
+.eq{font:400 20px/1.6 "STIX Two Text","Times New Roman",Georgia,serif;text-align:center;overflow-x:auto;white-space:nowrap}.eq sub,.body p sub{font-size:.7em;line-height:0}.body p i{font-family:"STIX Two Text","Times New Roman",Georgia,serif;font-size:1.06em}
+.fig{margin:26px 0 0}.fig .tile{width:100%;background:#fff;border-radius:4px}.fig .tile img{position:static;height:auto}
+table.dt{max-width:none;font-size:15px}table.dt th,table.dt td{padding:8px 11px;text-align:right}table.dt th:first-child,table.dt td:first-child{text-align:left}table.dt .latent td{color:#7c8696}table.dt .ours td{font-weight:600}table.dt .sec td{font-size:13.5px;color:var(--mut);padding-top:16px;text-align:left}table.dt .grp{text-align:center;color:var(--ink)}table.dt .u{color:#a5adba}
+.cit{margin-left:2px}.cit a{color:#8b95a6;text-decoration:none}.cit a:hover{color:var(--blue)}
+.masonry{column-count:4;column-gap:8px}.masonry img{position:static;width:100%;height:auto;margin:0 0 8px;break-inside:avoid}
+.refs{margin:0;padding-left:30px;font-size:14.5px;line-height:1.55;color:var(--mut)}.refs li{margin-bottom:6px}.refs li:target{color:var(--ink);background:#edf3fd}.refs a{color:var(--blue)}
+dialog img{background:#fff}dialog img.n256{height:auto;width:min(512px,94vw)}dialog img.wide{height:auto;width:min(1400px,94vw)}
+@media(max-width:700px){header{padding-top:22px}.view .page.images{aspect-ratio:4/5}.page.squares{aspect-ratio:1;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr)}.bars,.charts{grid-template-columns:minmax(0,1fr);gap:30px}svg text,svg .ax{font-size:14px}.our text,svg .on{font-size:16px}summary{flex-direction:column;gap:2px}.masonry{column-count:2}.eq{font-size:16px;text-align:left}
+table.dt th,table.dt td{display:table-cell!important;white-space:nowrap;font-size:13.5px;padding:7px 8px}.bench th:nth-child(2),.bench td:nth-child(2){display:none}.bench th:nth-child(3),.bench td:nth-child(3),.bench th:nth-child(4),.bench td:nth-child(4){display:table-cell!important}.pathbox{aspect-ratio:950/590}.path{width:202.100%;max-width:none;left:-13.700%;top:-54%}.tip{white-space:normal;width:max-content;max-width:70vw}}
 </style>
-
-
-<div class="post">
-
-  <header class="post-header">
-    <h1 class="post-title">Semantic Detour Flow</h1>
-    <p class="post-meta">November 23, 2026</p>
-    <p class="post-tags">
-      <a href="/blog/2026"> <i class="fas fa-calendar fa-sm"></i> 2026 </a>
-        ·  
-        <a href="/blog/tag/diffusion">
-          <i class="fas fa-hashtag fa-sm"></i> diffusion</a>  
-          <a href="/blog/tag/flow-matching">
-          <i class="fas fa-hashtag fa-sm"></i> flow-matching</a>  
-          <a href="/blog/tag/pixel-space">
-          <i class="fas fa-hashtag fa-sm"></i> pixel-space</a>  
-          <a href="/blog/tag/generative-models">
-          <i class="fas fa-hashtag fa-sm"></i> generative-models</a>  
-          
-        ·  
-        <a href="/blog/category/research">
-          <i class="fas fa-tag fa-sm"></i> research</a>  
-          
-
-    </p>
-  </header>
-
-  <article class="post-content">
-    
-    <div id="markdown-content">
-      <div class="detour-authors">
-  <div class="names">
-    Quan Dao<sup>1</sup>,
-    Tuan Pham<sup>2</sup>,
-    Anh Nguyen<sup>3</sup>,
-    Duc Vu<sup>1</sup>,
-    Quyen Tran<sup>1</sup>,
-    Stephan Mandt<sup>2</sup>,
-    Dimitris Metaxas<sup>1</sup>
-  </div>
-  <div class="affil">
-    <sup>1</sup>Rutgers University  · 
-    <sup>2</sup>UC Irvine  · 
-    <sup>3</sup>Johns Hopkins University
-  </div>
+</head>
+<body>
+<nav class="wrap top"><a href="/">Quan Dao</a><a href="/blog/">Blogs</a></nav>
+<header class="wrap">
+<h1>Semantic Detour Flow</h1>
+<p class="sub">Pixel Diffusion that Decides Semantics First</p>
+<div class="authors"><span><a href="https://quandao10.github.io/">Quan Dao</a><sup>1</sup></span><span>Tuan Pham<sup>2</sup></span><span>Anh Nguyen<sup>3</sup></span><span>Duc Vu<sup>1</sup></span><span>Quyen Tran<sup>1</sup></span><span>Stephan Mandt<sup>2</sup></span><span>Dimitris Metaxas<sup>1</sup></span></div>
+<p class="aff"><sup>1</sup> Rutgers University &nbsp;&nbsp; <sup>2</sup> UC Irvine &nbsp;&nbsp; <sup>3</sup> Johns Hopkins University</p>
+<div class="links"><a href="https://arxiv.org/abs/2611.38522">Paper</a><a href="https://github.com/quandao10/detour-flow">Code</a><a href="https://huggingface.co/quandao10/detour-flow">Checkpoints</a><a href="https://huggingface.co/spaces/quandao10/detour-flow-demo">Demo</a></div>
+</header>
+<main class="wrap">
+<div class="lead">
+<figure><div class="intro"><video playsinline preload="none" poster="poster.jpg" src="/assets/video/detour_promo.mp4"></video><button type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.200v13.600a1 1 0 0 0 1.500.860l11-6.800a1 1 0 0 0 0-1.720l-11-A1 1 0 0 0 8 5.200z"/></svg>Watch the video</button></div>
+<figcaption>75 seconds, with sound. Our model generated the road sign.</figcaption></figure>
+<p class="overview">Diffusion models that work on semantic features learn much faster than models that work on pixels, but they need a decoder, which limits fine detail. Semantic Detour Flow keeps much of that speed and generates pixels directly. At high noise it follows the features of a frozen DINOv2 encoder, which describe what the image shows. As the noise falls, it moves to the pixels themselves. Sampling needs no encoder and no decoder.</p>
 </div>
-
-<div class="detour-links">
-  <a href="https://arxiv.org/abs/2611.38522" rel="external nofollow noopener" target="_blank">Paper</a>
-  <a href="https://github.com/quandao10/detour-flow" rel="external nofollow noopener" target="_blank">Code</a>
-  <a href="https://huggingface.co/quandao10/detour-flow" rel="external nofollow noopener" target="_blank">Checkpoints</a>
-  <a href="https://huggingface.co/spaces/quandao10/detour-flow-demo" rel="external nofollow noopener" target="_blank">Try it</a>
+<section class="carousel"><h2>Text to image</h2>
+<div class="view"><div class="track"><div class="page images"><div class="row"><button type="button" class="tile" style="flex:1.286 1 0" data-image="/assets/img/detour/gallery/full/s03.jpg" aria-label="Enlarge: Cat and dog with a sign"><img src="/assets/img/detour/gallery/s03.jpg" alt="Cat and dog with a sign" loading="lazy"></button><button type="button" class="tile" style="flex:0.688 1 0" data-image="/assets/img/detour/gallery/full/s05.jpg" aria-label="Enlarge: Pirate lion"><img src="/assets/img/detour/gallery/s05.jpg" alt="Pirate lion" loading="lazy"></button><button type="button" class="tile" style="flex:1.459 1 0" data-image="/assets/img/detour/gallery/full/s07.jpg" aria-label="Enlarge: Mountain lake"><img src="/assets/img/detour/gallery/s07.jpg" alt="Mountain lake" loading="lazy"></button><button type="button" class="tile" style="flex:0.778 1 0" data-image="/assets/img/detour/gallery/full/s10.jpg" aria-label="Enlarge: Sushi"><img src="/assets/img/detour/gallery/s10.jpg" alt="Sushi" loading="lazy"></button></div><div class="row"><button type="button" class="tile" style="flex:1.456 1 0" data-image="/assets/img/detour/gallery/full/s25.jpg" aria-label="Enlarge: Red sports car"><img src="/assets/img/detour/gallery/s25.jpg" alt="Red sports car" loading="lazy"></button><button type="button" class="tile" style="flex:0.686 1 0" data-image="/assets/img/detour/gallery/full/s23.jpg" aria-label="Enlarge: Bears playing cards"><img src="/assets/img/detour/gallery/s23.jpg" alt="Bears playing cards" loading="lazy"></button><button type="button" class="tile" style="flex:1.461 1 0" data-image="/assets/img/detour/gallery/full/s31.jpg" aria-label="Enlarge: Sea turtle"><img src="/assets/img/detour/gallery/s31.jpg" alt="Sea turtle" loading="lazy"></button><button type="button" class="tile" style="flex:0.998 1 0" data-image="/assets/img/detour/gallery/full/s26.jpg" aria-label="Enlarge: Strawberry cake"><img src="/assets/img/detour/gallery/s26.jpg" alt="Strawberry cake" loading="lazy"></button></div></div><div class="page images"><div class="row"><button type="button" class="tile" style="flex:1.459 1 0" data-image="/assets/img/detour/gallery/full/s22.jpg" aria-label="Enlarge: Dog on a motorcycle"><img src="/assets/img/detour/gallery/s22.jpg" alt="Dog on a motorcycle" loading="lazy"></button><button type="button" class="tile" style="flex:0.778 1 0" data-image="/assets/img/detour/gallery/full/s02.jpg" aria-label="Enlarge: Snowy owl"><img src="/assets/img/detour/gallery/s02.jpg" alt="Snowy owl" loading="lazy"></button><button type="button" class="tile" style="flex:1.459 1 0" data-image="/assets/img/detour/gallery/full/s15.jpg" aria-label="Enlarge: Lighthouse in a storm"><img src="/assets/img/detour/gallery/s15.jpg" alt="Lighthouse in a storm" loading="lazy"></button><button type="button" class="tile" style="flex:0.778 1 0" data-image="/assets/img/detour/gallery/full/s28.jpg" aria-label="Enlarge: Wave in woodblock style"><img src="/assets/img/detour/gallery/s28.jpg" alt="Wave in woodblock style" loading="lazy"></button></div><div class="row"><button type="button" class="tile" style="flex:1.282 1 0" data-image="/assets/img/detour/gallery/full/s09.jpg" aria-label="Enlarge: Pancakes"><img src="/assets/img/detour/gallery/s09.jpg" alt="Pancakes" loading="lazy"></button><button type="button" class="tile" style="flex:0.683 1 0" data-image="/assets/img/detour/gallery/full/s21.jpg" aria-label="Enlarge: Tree house"><img src="/assets/img/detour/gallery/s21.jpg" alt="Tree house" loading="lazy"></button><button type="button" class="tile" style="flex:1.461 1 0" data-image="/assets/img/detour/gallery/full/s18.jpg" aria-label="Enlarge: Neon street"><img src="/assets/img/detour/gallery/s18.jpg" alt="Neon street" loading="lazy"></button><button type="button" class="tile" style="flex:0.998 1 0" data-image="/assets/img/detour/gallery/full/s13.jpg" aria-label="Enlarge: Perfume bottle"><img src="/assets/img/detour/gallery/s13.jpg" alt="Perfume bottle" loading="lazy"></button></div></div><div class="page images"><div class="row"><button type="button" class="tile" style="flex:0.778 1 0" data-image="/assets/img/detour/gallery/full/s04.jpg" aria-label="Enlarge: Lantern at night"><img src="/assets/img/detour/gallery/s04.jpg" alt="Lantern at night" loading="lazy"></button><button type="button" class="tile" style="flex:0.999 1 0" data-image="/assets/img/detour/gallery/full/s16.jpg" aria-label="Enlarge: Astronaut on the moon"><img src="/assets/img/detour/gallery/s16.jpg" alt="Astronaut on the moon" loading="lazy"></button><button type="button" class="tile" style="flex:1.461 1 0" data-image="/assets/img/detour/gallery/full/s35.jpg" aria-label="Enlarge: Old library"><img src="/assets/img/detour/gallery/s35.jpg" alt="Old library" loading="lazy"></button><button type="button" class="tile" style="flex:0.686 1 0" data-image="/assets/img/detour/gallery/full/s14.jpg" aria-label="Enlarge: Anime girl with sunflowers"><img src="/assets/img/detour/gallery/s14.jpg" alt="Anime girl with sunflowers" loading="lazy"></button><button type="button" class="tile" style="flex:0.509 1 0" data-image="/assets/img/detour/gallery/full/s30.jpg" aria-label="Enlarge: Night market"><img src="/assets/img/detour/gallery/s30.jpg" alt="Night market" loading="lazy"></button></div><div class="row"><button type="button" class="tile" style="flex:1.459 1 0" data-image="/assets/img/detour/gallery/full/s11.jpg" aria-label="Enlarge: House in the forest"><img src="/assets/img/detour/gallery/s11.jpg" alt="House in the forest" loading="lazy"></button><button type="button" class="tile" style="flex:0.687 1 0" data-image="/assets/img/detour/gallery/full/s36.jpg" aria-label="Enlarge: Running through a field"><img src="/assets/img/detour/gallery/s36.jpg" alt="Running through a field" loading="lazy"></button><button type="button" class="tile" style="flex:1.284 1 0" data-image="/assets/img/detour/gallery/full/s34.jpg" aria-label="Enlarge: Puddle reflection"><img src="/assets/img/detour/gallery/s34.jpg" alt="Puddle reflection" loading="lazy"></button><button type="button" class="tile" style="flex:0.998 1 0" data-image="/assets/img/detour/gallery/full/s17.jpg" aria-label="Enlarge: Log cabin"><img src="/assets/img/detour/gallery/s17.jpg" alt="Log cabin" loading="lazy"></button></div></div><div class="page images"><div class="row"><button type="button" class="tile" style="flex:1.468 1 0" data-image="/assets/img/detour/gallery/full/s19.jpg" aria-label="Enlarge: Nebula"><img src="/assets/img/detour/gallery/s19.jpg" alt="Nebula" loading="lazy"></button><button type="button" class="tile" style="flex:0.778 1 0" data-image="/assets/img/detour/gallery/full/s27.jpg" aria-label="Enlarge: Coffee and croissant"><img src="/assets/img/detour/gallery/s27.jpg" alt="Coffee and croissant" loading="lazy"></button><button type="button" class="tile" style="flex:1.304 1 0" data-image="/assets/img/detour/gallery/full/s24.jpg" aria-label="Enlarge: Living room"><img src="/assets/img/detour/gallery/s24.jpg" alt="Living room" loading="lazy"></button><button type="button" class="tile" style="flex:0.683 1 0" data-image="/assets/img/detour/gallery/full/s32.jpg" aria-label="Enlarge: Portrait with glitter"><img src="/assets/img/detour/gallery/s32.jpg" alt="Portrait with glitter" loading="lazy"></button></div><div class="row"><button type="button" class="tile" style="flex:1.288 1 0" data-image="/assets/img/detour/gallery/full/s37.jpg" aria-label="Enlarge: Lightning"><img src="/assets/img/detour/gallery/s37.jpg" alt="Lightning" loading="lazy"></button><button type="button" class="tile" style="flex:0.686 1 0" data-image="/assets/img/detour/gallery/full/s12.jpg" aria-label="Enlarge: Alley in the rain"><img src="/assets/img/detour/gallery/s12.jpg" alt="Alley in the rain" loading="lazy"></button><button type="button" class="tile" style="flex:0.998 1 0" data-image="/assets/img/detour/gallery/full/s06.jpg" aria-label="Enlarge: Portrait of a fisherman"><img src="/assets/img/detour/gallery/s06.jpg" alt="Portrait of a fisherman" loading="lazy"></button><button type="button" class="tile" style="flex:0.999 1 0" data-image="/assets/img/detour/gallery/full/s33.jpg" aria-label="Enlarge: Splash in a glass"><img src="/assets/img/detour/gallery/s33.jpg" alt="Splash in a glass" loading="lazy"></button></div></div></div></div><div class="nav"><button type="button" class="prev" aria-label="Previous page"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 6.5 10l6 6"/></svg></button><p aria-live="polite" data-text="Images from our 3.3B model. Click to enlarge."></p><button type="button" class="next" aria-label="Next page"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.500 4 6 6-6 6"/></svg></button></div>
+</section>
+<section><h2>How it works</h2>
+<div class="pathbox"><video class="path" muted loop playsinline preload="metadata" poster="/assets/img/detour/video_poster.jpg" src="/assets/video/detour_path.mp4" aria-label="Animation: the signal moves from DINOv2 features to the image as noise falls"></video></div>
+<div class="points">
+<div><h3><i class="f"></i>High noise: features</h3><p>With this much noise, a pixel model can only predict a blur. DINOv2 features still show what the object is, so the model learns content first.</p></div>
+<div><h3><i class="f"></i><i class="p"></i>The hand-over</h3><p>The features fade out while the image fades in. It is one smooth path, so one network and one loss cover all of it.</p></div>
+<div><h3><i class="p"></i>Low noise: pixels</h3><p>The target is now the image itself. The model learns fine detail directly, without a decoder in between.</p></div>
 </div>
-
-<div class="detour-video">
-  <video id="promo-video" controls="" playsinline="" preload="none" poster="/assets/img/detour/promo_poster.jpg">
-    <source src="/assets/video/detour_promo.mp4" type="video/mp4"></source>
-    Your browser does not support the video tag.
-  </video>
-</div>
-
-<div class="detour-links" style="margin-top:.7rem">
-  <a href="#" id="promo-fullscreen" aria-label="Play the video full screen">⛶  Full screen</a>
-  <a href="/assets/video/detour_promo.mp4" download="semantic-detour-flow.mp4">↓  Download MP4 · 22 MB</a>
-</div>
-<p class="detour-note" style="text-align:center">A short walk through the method and the results — 1 min 21 s, with sound.</p>
-
-<script>
-(function () {
-  var v = document.getElementById('promo-video');
-  var b = document.getElementById('promo-fullscreen');
-  if (!v || !b) return;
-  b.addEventListener('click', function (e) {
-    e.preventDefault();
-    var go = v.requestFullscreen || v.webkitRequestFullscreen ||
-             v.webkitEnterFullscreen || v.mozRequestFullScreen || v.msRequestFullscreen;
-    if (go) {
-      var r = go.call(v);
-      if (r && r.catch) r.catch(function () {});
-    }
-    if (v.paused) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); }
-  });
-})();
-</script>
-
-<p>Diffusion models trained in semantic latent spaces converge much faster than pixel-space
-models, but they inherit a decoder that caps fine detail. <strong>Semantic Detour Flow</strong> closes most
-of that gap without any decoder: it is a pixel-space flow that follows frozen DINOv2 features<sup class="cit"><a href="#ref-1">1</a></sup>
-at high noise and hands over to pixels at low noise. One network, one velocity loss, and
-sampling that runs entirely in pixel space.</p>
-
-<div class="detour-num">
-  <div>
-<div class="v">92.8 → 38.8</div>
-<div class="k">FID-10k, 20 epochs, same network</div>
-</div>
-  <div>
-<div class="v">1.35</div>
-<div class="k">FID-50k, ImageNet 256</div>
-</div>
-  <div>
-<div class="v">1.35</div>
-<div class="k">FID-50k, ImageNet 512</div>
-</div>
-  <div>
-<div class="v">0.90 / 87.8</div>
-<div class="k">GenEval / DPG-Bench, 512</div>
-</div>
-</div>
-
-<figure class="detour-fig">
-  <img src="/assets/img/detour/teaser.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/full/teaser.jpg" alt="Samples from Semantic Detour Flow">
-</figure>
-
-<h2 id="why-pixel-diffusion-is-slow">Why pixel diffusion is slow</h2>
-
-<p>The gap is in the denoising target at high noise. When almost everything is noise, the best a
-model can do is predict the posterior mean of the target given the noisy state. For pixels,
-that posterior mean is a blur — an average over everything the image could have been. For
-self-supervised features it is a <em>semantic prototype</em>: a representation that still says what
-the thing is.</p>
-
-<p>So a pixel model spends its early training budget learning to produce blur, while a latent
-model spends the same budget learning content. That is the asymmetry, and it is the one thing
-worth fixing.</p>
-
-<h2 id="the-detour">The detour</h2>
-
-<p>Let \(c(x)\) be the frozen DINOv2-B features of \(x\) on the 16×16 patch grid, centred and scaled to
-standard deviation 0.5 — the scale of the image itself, so neither term dominates. We call it
-the <strong>code</strong>. Let \(\Phi\) be the pixel shuffle that maps each 768-dimensional token into the
-3×16×16 pixels of its patch, so \(\Phi c(x)\) is image-shaped and aligned with \(x\).</p>
-
-<p>The noisy state mixes the image and the code, then adds noise:</p>
-
-\[z_t = t\,m_t + (1-t)\,\varepsilon, \qquad m_t = \alpha_t\,x + \beta_t\,\Phi c(x).\]
-
-<p>The weights hand the signal over from the code at \(t=0\) to the image at \(t=1\). We use a
-trigonometric hand-over with a mid-path norm bump:</p>
-
-\[(\alpha_t, \beta_t) = g_t\,(\sin\theta_t,\, \cos\theta_t), \qquad
-\theta_t = \tfrac{\pi t}{2}, \qquad
-g_t = 1 + \kappa \sin 2\theta_t,\]
-
-<p>with \(\kappa = 0.25\). Plain pixel flow is the special case \(\alpha \equiv 1\), \(\beta \equiv 0\).
-Differentiating gives the target velocity, and a single network is trained against it with one
-unified loss — predicting pixels and code together.</p>
-
-<p>DINOv2-B’s 768 channels are exactly one 16×16×3 patch, so \(\Phi\) is an isometry onto the image.
-That coincidence is convenient, not essential; other encoders and code widths work too.</p>
-
-<h3 id="watch-the-hand-over">Watch the hand-over</h3>
-
-<p>The video runs the equation above continuously in \(t\), on a real image with its real code
-(shown by its first three principal components). On the left is the signal \(m_t\) the path points
-at; on the right the state \(z_t\) the network actually sees. Near noise the signal is a semantic
-prototype; near data it is the photograph.</p>
-
-<div class="detour-video">
-  <video controls="" playsinline="" autoplay="" loop="" muted="" preload="metadata" poster="/assets/img/detour/video_poster.jpg">
-    <source src="/assets/video/detour_path.mp4" type="video/mp4"></source>
-    Your browser does not support the video tag.
-  </video>
-</div>
-
-<figure class="detour-fig">
-  <img src="/assets/img/detour/system.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/full/system.jpg" alt="The detour path and the network">
-  <figcaption>Left: the signal \(m_t\) and the state \(z_t\) on a real image, with the code shown by its PCA colours. Right: the network predicts image and code.</figcaption>
-</figure>
-
-<p>Sampling needs none of this machinery. It integrates a pixel-space ODE from noise to data —
-no encoder, no decoder, nothing to reconstruct through.</p>
-
-<h2 id="does-the-detour-actually-speed-things-up">Does the detour actually speed things up?</h2>
-
-<p>Each row adds one piece to plain pixel flow, using the <em>same</em> network (JiT-B, 296M, unguided FID,
-Heun 50 steps). Putting DINOv2 features into the path is by far the largest single gain.</p>
-
-<div class="dt-wrap">
-<div class="dt-scroll">
-<table class="dt">
+</section>
+<section><h2>Faster training with the same network</h2>
+<div class="bars"><div class="bar"><h3>ImageNet, 20 epochs</h3><p>FID-10k, lower is better</p><div><span>Pixel flow</span><i style="width:100%"></i><b>92.8</b></div><div class="d"><span>Detour</span><i style="width:41.8%"></i><b>38.8</b></div></div><div class="bar"><h3>ImageNet, 80 epochs</h3><p>FID-50k, lower is better</p><div><span>Pixel flow</span><i style="width:100%"></i><b>48.3</b></div><div class="d"><span>Detour</span><i style="width:32.7%"></i><b>15.8</b></div></div><div class="bar"><h3>Text to image</h3><p>Training steps to reach GenEval 0.5</p><div><span>Pixel flow</span><i style="width:100%"></i><b>15.6k</b></div><div class="d"><span>Detour</span><i style="width:66.0%"></i><b>10.3k</b></div></div></div>
+<p class="note">ImageNet: 296M network at 256&times;256, no guidance. Text to image: 562M network.</p>
+</section>
+<section class="carousel"><h2>ImageNet</h2>
+<p class="lede">Our 849M models reach FID-50k 1.35 at both resolutions, with fewer training epochs than most of the models shown.</p>
+<div class="key"><span><i class="o"></i>Detour (ours)</span><span><i></i>Pixel space</span><span><i class="l"></i>Latent space</span></div>
+<div class="charts"><figure><figcaption>ImageNet 256&times;256</figcaption><svg viewBox="0 0 520 370" role="img" aria-label="FID-50k against training epochs on ImageNet 256. Detour-XL reaches 1.35 at 320 epochs. All values are in the tables under Technical details."><line x1="40" x2="508" y1="326.0" y2="326.0" class="g"/><text x="32" y="330.0" text-anchor="end" class="ax">1</text><line x1="40" x2="508" y1="255.1" y2="255.1" class="g"/><text x="32" y="259.1" text-anchor="end" class="ax">1.5</text><line x1="40" x2="508" y1="184.2" y2="184.2" class="g"/><text x="32" y="188.2" text-anchor="end" class="ax">2</text><line x1="40" x2="508" y1="113.3" y2="113.3" class="g"/><text x="32" y="117.3" text-anchor="end" class="ax">2.5</text><line x1="40" x2="508" y1="42.4" y2="42.4" class="g"/><text x="32" y="46.4" text-anchor="end" class="ax">3</text><text x="83.9" y="344" text-anchor="middle" class="ax">150</text><text x="131.5" y="344" text-anchor="middle" class="ax">200</text><text x="198.5" y="344" text-anchor="middle" class="ax">300</text><text x="246.1" y="344" text-anchor="middle" class="ax">400</text><text x="313.1" y="344" text-anchor="middle" class="ax">600</text><text x="360.7" y="344" text-anchor="middle" class="ax">800</text><text x="427.7" y="344" text-anchor="middle" class="ax">1200</text><text x="274.0" y="364" text-anchor="middle" class="ax">Training epochs (log scale)</text><g class="lat" data-tip="DiT-XL/2, latent space: FID 2.27 at 1400 epochs"><circle class="hit" cx="453.2" cy="145.9" r="13"/><rect x="449.2" y="141.9" width="8" height="8"/><text x="453.2" y="136.9" text-anchor="middle">DiT-XL/2</text></g><g class="lat" data-tip="REPA, latent space: FID 1.42 at 800 epochs"><circle class="hit" cx="360.7" cy="266.4" r="13"/><rect x="356.7" y="262.4" width="8" height="8"/><text x="367.7" y="266.4" text-anchor="start">REPA</text></g><g class="lat" data-tip="LightningDiT, latent space: FID 1.35 at 800 epochs"><circle class="hit" cx="360.7" cy="276.4" r="13"/><rect x="356.7" y="272.4" width="8" height="8"/><text x="367.7" y="288.4" text-anchor="start">LightningDiT</text></g><g class="lat" data-tip="RAE, latent space: FID 1.13 at 800 epochs"><circle class="hit" cx="360.7" cy="307.6" r="13"/><rect x="356.7" y="303.6" width="8" height="8"/><text x="367.9" y="311.6" text-anchor="start">RAE</text></g><g class="pix" data-tip="SiD2, pixel space: FID 1.38 at 1280 epochs"><circle class="hit" cx="438.4" cy="272.1" r="13"/><circle cx="438.4" cy="272.1" r="4.5"/><text x="438.4" y="263.1" text-anchor="middle">SiD2</text></g><g class="pix" data-tip="PixNerd, pixel space: FID 1.93 at 320 epochs"><circle class="hit" cx="209.2" cy="194.1" r="13"/><circle cx="209.2" cy="194.1" r="4.5"/><text x="202.0" y="198.1" text-anchor="end">PixNerd</text></g><g class="pix" data-tip="DeCo, pixel space: FID 1.62 at 800 epochs"><circle class="hit" cx="360.7" cy="238.1" r="13"/><circle cx="360.7" cy="238.1" r="4.5"/><text x="367.9" y="242.1" text-anchor="start">DeCo</text></g><g class="pix" data-tip="PixelDiT, pixel space: FID 1.61 at 320 epochs"><circle class="hit" cx="209.2" cy="239.5" r="13"/><circle cx="209.2" cy="239.5" r="4.5"/><text x="216.4" y="240.5" text-anchor="start">PixelDiT</text></g><g class="pix" data-tip="JiT-G/16, pixel space: FID 1.82 at 600 epochs"><circle class="hit" cx="313.1" cy="209.7" r="13"/><circle cx="313.1" cy="209.7" r="4.5"/><text x="321.1" y="207.7" text-anchor="start">JiT-G/16</text></g><g class="pix" data-tip="JiT-XL/16, pixel space: FID 2.89 at 200 epochs"><circle class="hit" cx="131.5" cy="58.0" r="13"/><circle cx="131.5" cy="58.0" r="4.5"/><text x="138.7" y="62.0" text-anchor="start">JiT-XL/16</text></g><g class="pix" data-tip="PixelREPA-H, pixel space: FID 1.81 at 600 epochs"><circle class="hit" cx="313.1" cy="211.1" r="13"/><circle cx="313.1" cy="211.1" r="4.5"/><text x="321.1" y="224.1" text-anchor="start">PixelREPA-H</text></g><g class="pix" data-tip="PixelDiT2-H, pixel space: FID 1.46 at 600 epochs"><circle class="hit" cx="313.1" cy="260.8" r="13"/><circle cx="313.1" cy="260.8" r="4.5"/><text x="313.1" y="251.8" text-anchor="middle">PixelDiT2-H</text></g><g class="pix" data-tip="LatentForcing-L, pixel space: FID 2.48 at 200 epochs"><circle class="hit" cx="131.5" cy="116.1" r="13"/><circle cx="131.5" cy="116.1" r="4.5"/><text x="138.7" y="120.1" text-anchor="start">LatentForcing-L</text></g><g class="pix" data-tip="Dino Forcing-XL, pixel space: FID 2.13 at 200 epochs"><circle class="hit" cx="131.5" cy="165.7" r="13"/><circle cx="131.5" cy="165.7" r="4.5"/><text x="124.3" y="170.7" text-anchor="end">Dino Forcing-XL</text></g><g class="pix" data-tip="PixelGen, pixel space: FID 1.83 at 160 epochs"><circle class="hit" cx="94.6" cy="208.3" r="13"/><circle cx="94.6" cy="208.3" r="4.5"/><text x="94.6" y="226.3" text-anchor="middle">PixelGen</text></g><line x1="131.5" y1="265.0" x2="209.2" y2="276.0" class="ol"/><g class="our" data-tip="Detour-XL/16 (ours), pixel space: FID 1.43 at 200 epochs"><circle class="hit" cx="131.5" cy="265.0" r="14"/><circle cx="131.5" cy="265.0" r="6"/><text x="122.5" y="269.0" text-anchor="end">1.43</text></g><g class="our" data-tip="Detour-XL/16 (ours), pixel space: FID 1.35 at 320 epochs"><circle class="hit" cx="209.2" cy="276.0" r="14"/><circle cx="209.2" cy="276.0" r="6"/><text x="209.2" y="297.0" text-anchor="middle">1.35</text></g><text class="on" x="129.5" y="289.0" text-anchor="middle">Detour-XL</text></svg></figure><figure><figcaption>ImageNet 512&times;512</figcaption><svg viewBox="0 0 520 370" role="img" aria-label="FID-50k against training epochs on ImageNet 512. Detour-XL reaches 1.35 at 280 epochs. All values are in the tables under Technical details."><line x1="40" x2="508" y1="326.0" y2="326.0" class="g"/><text x="32" y="330.0" text-anchor="end" class="ax">1</text><line x1="40" x2="508" y1="255.1" y2="255.1" class="g"/><text x="32" y="259.1" text-anchor="end" class="ax">1.5</text><line x1="40" x2="508" y1="184.2" y2="184.2" class="g"/><text x="32" y="188.2" text-anchor="end" class="ax">2</text><line x1="40" x2="508" y1="113.3" y2="113.3" class="g"/><text x="32" y="117.3" text-anchor="end" class="ax">2.5</text><line x1="40" x2="508" y1="42.4" y2="42.4" class="g"/><text x="32" y="46.4" text-anchor="end" class="ax">3</text><text x="83.9" y="344" text-anchor="middle" class="ax">150</text><text x="131.5" y="344" text-anchor="middle" class="ax">200</text><text x="198.5" y="344" text-anchor="middle" class="ax">300</text><text x="246.1" y="344" text-anchor="middle" class="ax">400</text><text x="313.1" y="344" text-anchor="middle" class="ax">600</text><text x="360.7" y="344" text-anchor="middle" class="ax">800</text><text x="427.7" y="344" text-anchor="middle" class="ax">1200</text><text x="274.0" y="364" text-anchor="middle" class="ax">Training epochs (log scale)</text><g class="lat" data-tip="DiT-XL/2, latent space: FID 3.04 at 600 epochs"><circle class="hit" cx="313.1" cy="36.7" r="13"/><rect x="309.1" y="32.7" width="8" height="8"/><text x="320.3" y="40.7" text-anchor="start">DiT-XL/2</text></g><g class="lat" data-tip="REPA, latent space: FID 2.08 at 200 epochs"><circle class="hit" cx="131.5" cy="172.8" r="13"/><rect x="127.5" y="168.8" width="8" height="8"/><text x="124.3" y="176.8" text-anchor="end">REPA</text></g><g class="lat" data-tip="EDM2-XXL, latent space: FID 1.25 at 733 epochs"><circle class="hit" cx="346.2" cy="290.5" r="13"/><rect x="342.2" y="286.5" width="8" height="8"/><text x="353.4" y="294.5" text-anchor="start">EDM2-XXL</text></g><g class="lat" data-tip="RAE, latent space: FID 1.13 at 400 epochs"><circle class="hit" cx="246.1" cy="307.6" r="13"/><rect x="242.1" y="303.6" width="8" height="8"/><text x="253.3" y="311.6" text-anchor="start">RAE</text></g><g class="pix" data-tip="SiD2, pixel space: FID 1.48 at 1280 epochs"><circle class="hit" cx="438.4" cy="257.9" r="13"/><circle cx="438.4" cy="257.9" r="4.5"/><text x="438.4" y="248.9" text-anchor="middle">SiD2</text></g><g class="pix" data-tip="PixNerd, pixel space: FID 2.45 at 320 epochs"><circle class="hit" cx="209.2" cy="120.4" r="13"/><circle cx="209.2" cy="120.4" r="4.5"/><text x="216.4" y="124.4" text-anchor="start">PixNerd</text></g><g class="pix" data-tip="EPG-L/32, pixel space: FID 2.35 at 800 epochs"><circle class="hit" cx="360.7" cy="134.5" r="13"/><circle cx="360.7" cy="134.5" r="4.5"/><text x="367.9" y="138.5" text-anchor="start">EPG-L/32</text></g><g class="pix" data-tip="DeCo, pixel space: FID 2.22 at 340 epochs"><circle class="hit" cx="219.2" cy="153.0" r="13"/><circle cx="219.2" cy="153.0" r="4.5"/><text x="226.4" y="157.0" text-anchor="start">DeCo</text></g><g class="pix" data-tip="PixelDiT, pixel space: FID 1.81 at 850 epochs"><circle class="hit" cx="370.7" cy="211.1" r="13"/><circle cx="370.7" cy="211.1" r="4.5"/><text x="377.9" y="215.1" text-anchor="start">PixelDiT</text></g><g class="pix" data-tip="JiT-G/32, pixel space: FID 1.78 at 600 epochs"><circle class="hit" cx="313.1" cy="215.4" r="13"/><circle cx="313.1" cy="215.4" r="4.5"/><text x="306.1" y="215.4" text-anchor="end">JiT-G/32</text></g><g class="pix" data-tip="JiT-H/32, pixel space: FID 2.51 at 200 epochs"><circle class="hit" cx="131.5" cy="111.9" r="13"/><circle cx="131.5" cy="111.9" r="4.5"/><text x="124.3" y="115.9" text-anchor="end">JiT-H/32</text></g><g class="pix" data-tip="WaiT-G/32, pixel space: FID 1.67 at 600 epochs"><circle class="hit" cx="313.1" cy="231.0" r="13"/><circle cx="313.1" cy="231.0" r="4.5"/><text x="305.9" y="235.0" text-anchor="end">WaiT-G/32</text></g><g class="pix" data-tip="PixelDiT2-H/16, pixel space: FID 1.48 at 680 epochs"><circle class="hit" cx="333.8" cy="257.9" r="13"/><circle cx="333.8" cy="257.9" r="4.5"/><text x="340.8" y="269.9" text-anchor="start">PixelDiT2-H/16</text></g><g class="pix" data-tip="WaiT-G/16, pixel space: FID 1.30 at 600 epochs"><circle class="hit" cx="313.1" cy="283.5" r="13"/><circle cx="313.1" cy="283.5" r="4.5"/><text x="306.1" y="287.5" text-anchor="end">WaiT-G/16</text></g><line x1="94.6" y1="242.3" x2="187.1" y2="275.8" class="ol"/><g class="our" data-tip="Detour-XL/32 (ours), pixel space: FID 1.59 at 160 epochs"><circle class="hit" cx="94.6" cy="242.3" r="14"/><circle cx="94.6" cy="242.3" r="6"/><text x="85.6" y="246.3" text-anchor="end">1.59</text></g><g class="our" data-tip="Detour-XL/32 (ours), pixel space: FID 1.35 at 280 epochs"><circle class="hit" cx="187.1" cy="275.8" r="14"/><circle cx="187.1" cy="275.8" r="6"/><text x="187.1" y="296.8" text-anchor="middle">1.35</text></g><text class="on" x="90.6" y="268.3" text-anchor="middle">Detour-XL</text></svg></figure></div>
+<p class="note">FID-50k with guidance; lower is better.</p>
+<div class="more"><div class="view"><div class="track"><div class="page squares" data-text="512&times;512, selected samples"><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/00-001-goldfish.png" aria-label="Enlarge: goldfish"><img src="/assets/img/detour/in512/00-001-goldfish.png" alt="goldfish" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/01-022-bald-eagle.png" aria-label="Enlarge: bald eagle"><img src="/assets/img/detour/in512/01-022-bald-eagle.png" alt="bald eagle" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/02-145-king-penguin.png" aria-label="Enlarge: king penguin"><img src="/assets/img/detour/in512/02-145-king-penguin.png" alt="king penguin" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/03-292-tiger.png" aria-label="Enlarge: tiger"><img src="/assets/img/detour/in512/03-292-tiger.png" alt="tiger" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/04-323-monarch.png" aria-label="Enlarge: monarch"><img src="/assets/img/detour/in512/04-323-monarch.png" alt="monarch" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/05-089-sulphur-crested-cockatoo.png" aria-label="Enlarge: sulphur crested cockatoo"><img src="/assets/img/detour/in512/05-089-sulphur-crested-cockatoo.png" alt="sulphur crested cockatoo" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/06-296-ice-bear.png" aria-label="Enlarge: ice bear"><img src="/assets/img/detour/in512/06-296-ice-bear.png" alt="ice bear" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/07-340-zebra.png" aria-label="Enlarge: zebra"><img src="/assets/img/detour/in512/07-340-zebra.png" alt="zebra" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/08-107-jellyfish.png" aria-label="Enlarge: jellyfish"><img src="/assets/img/detour/in512/08-107-jellyfish.png" alt="jellyfish" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/09-973-coral-reef.png" aria-label="Enlarge: coral reef"><img src="/assets/img/detour/in512/09-973-coral-reef.png" alt="coral reef" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/10-425-barn.png" aria-label="Enlarge: barn"><img src="/assets/img/detour/in512/10-425-barn.png" alt="barn" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/11-437-beacon.png" aria-label="Enlarge: beacon"><img src="/assets/img/detour/in512/11-437-beacon.png" alt="beacon" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/12-933-cheeseburger.png" aria-label="Enlarge: cheeseburger"><img src="/assets/img/detour/in512/12-933-cheeseburger.png" alt="cheeseburger" loading="lazy"></button><button type="button" class="tile" data-native="512" data-image="/assets/img/detour/in512/13-985-daisy.png" aria-label="Enlarge: daisy"><img src="/assets/img/detour/in512/13-985-daisy.png" alt="daisy" loading="lazy"></button></div><div class="page squares" data-text="256&times;256, one sample per class, not selected"><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/009-ostrich.png" aria-label="Enlarge: ostrich"><img src="/assets/img/detour/in256/009-ostrich.png" alt="ostrich" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/015-robin.png" aria-label="Enlarge: robin"><img src="/assets/img/detour/in256/015-robin.png" alt="robin" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/033-loggerhead.png" aria-label="Enlarge: loggerhead"><img src="/assets/img/detour/in256/033-loggerhead.png" alt="loggerhead" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/088-macaw.png" aria-label="Enlarge: macaw"><img src="/assets/img/detour/in256/088-macaw.png" alt="macaw" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/100-black-swan.png" aria-label="Enlarge: black swan"><img src="/assets/img/detour/in256/100-black-swan.png" alt="black swan" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/108-sea-anemone.png" aria-label="Enlarge: sea anemone"><img src="/assets/img/detour/in256/108-sea-anemone.png" alt="sea anemone" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/130-flamingo.png" aria-label="Enlarge: flamingo"><img src="/assets/img/detour/in256/130-flamingo.png" alt="flamingo" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/207-golden-retriever.png" aria-label="Enlarge: golden retriever"><img src="/assets/img/detour/in256/207-golden-retriever.png" alt="golden retriever" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/250-siberian-husky.png" aria-label="Enlarge: siberian husky"><img src="/assets/img/detour/in256/250-siberian-husky.png" alt="siberian husky" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/279-arctic-fox.png" aria-label="Enlarge: arctic fox"><img src="/assets/img/detour/in256/279-arctic-fox.png" alt="arctic fox" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/291-lion.png" aria-label="Enlarge: lion"><img src="/assets/img/detour/in256/291-lion.png" alt="lion" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/330-wood-rabbit.png" aria-label="Enlarge: wood rabbit"><img src="/assets/img/detour/in256/330-wood-rabbit.png" alt="wood rabbit" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/360-otter.png" aria-label="Enlarge: otter"><img src="/assets/img/detour/in256/360-otter.png" alt="otter" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/386-african-elephant.png" aria-label="Enlarge: african elephant"><img src="/assets/img/detour/in256/386-african-elephant.png" alt="african elephant" loading="lazy"></button></div><div class="page squares" data-text="256&times;256, one sample per class, not selected"><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/387-lesser-panda.png" aria-label="Enlarge: lesser panda"><img src="/assets/img/detour/in256/387-lesser-panda.png" alt="lesser panda" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/388-giant-panda.png" aria-label="Enlarge: giant panda"><img src="/assets/img/detour/in256/388-giant-panda.png" alt="giant panda" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/417-balloon.png" aria-label="Enlarge: balloon"><img src="/assets/img/detour/in256/417-balloon.png" alt="balloon" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/483-castle.png" aria-label="Enlarge: castle"><img src="/assets/img/detour/in256/483-castle.png" alt="castle" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/510-container-ship.png" aria-label="Enlarge: container ship"><img src="/assets/img/detour/in256/510-container-ship.png" alt="container ship" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/812-space-shuttle.png" aria-label="Enlarge: space shuttle"><img src="/assets/img/detour/in256/812-space-shuttle.png" alt="space shuttle" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/829-streetcar.png" aria-label="Enlarge: streetcar"><img src="/assets/img/detour/in256/829-streetcar.png" alt="streetcar" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/928-ice-cream.png" aria-label="Enlarge: ice cream"><img src="/assets/img/detour/in256/928-ice-cream.png" alt="ice cream" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/948-granny-smith.png" aria-label="Enlarge: granny smith"><img src="/assets/img/detour/in256/948-granny-smith.png" alt="granny smith" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/949-strawberry.png" aria-label="Enlarge: strawberry"><img src="/assets/img/detour/in256/949-strawberry.png" alt="strawberry" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/963-pizza.png" aria-label="Enlarge: pizza"><img src="/assets/img/detour/in256/963-pizza.png" alt="pizza" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/970-alp.png" aria-label="Enlarge: alp"><img src="/assets/img/detour/in256/970-alp.png" alt="alp" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/975-lakeside.png" aria-label="Enlarge: lakeside"><img src="/assets/img/detour/in256/975-lakeside.png" alt="lakeside" loading="lazy"></button><button type="button" class="tile" data-native="256" data-image="/assets/img/detour/in256/980-volcano.png" aria-label="Enlarge: volcano"><img src="/assets/img/detour/in256/980-volcano.png" alt="volcano" loading="lazy"></button></div></div></div><div class="nav"><button type="button" class="prev" aria-label="Previous page"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 6.5 10l6 6"/></svg></button><p aria-live="polite" data-text=""></p><button type="button" class="next" aria-label="Next page"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.500 4 6 6-6 6"/></svg></button></div></div>
+</section>
+<section><h2>Text-to-image benchmark</h2>
+<div class="scroll"><table class="bench"><thead><tr><th scope="col">Model</th><th scope="col">Space</th><th scope="col">Size</th><th scope="col">Resolution</th><th scope="col">GenEval</th><th scope="col">DPG-Bench</th></tr></thead><tbody><tr><th scope="row">FLUX.1-dev</th><td>latent</td><td>12B</td><td>1024</td><td>0.66</td><td>83.8</td></tr><tr><th scope="row">Z-Image-Turbo</th><td>latent</td><td>6B</td><td>1024</td><td>0.82</td><td>84.9</td></tr><tr><th scope="row">Qwen-Image</th><td>latent</td><td>20B</td><td>1024</td><td>0.87</td><td><b>88.3</b></td></tr><tr><th scope="row">PixelDiT</th><td>pixel</td><td>1.3B</td><td>512</td><td>0.78</td><td>83.7</td></tr><tr><th scope="row">DeCo-XXL/16</th><td>pixel</td><td>1.1B</td><td>512</td><td>0.86</td><td>81.4</td></tr><tr><th scope="row">MiniT2I-L/16</th><td>pixel</td><td>0.9B</td><td>512</td><td>0.88</td><td>85.9</td></tr><tr><th scope="row">RG-T2I-L/16</th><td>pixel</td><td>0.9B</td><td>512</td><td>0.89</td><td>87.1</td></tr><tr><th scope="row">Iris</th><td>pixel</td><td>3B</td><td>1024</td><td>0.80</td><td>86.5</td></tr><tr><th scope="row">Tuna-2</th><td>pixel</td><td>7B</td><td>1024</td><td>0.87</td><td>86.5</td></tr><tr class="ours"><th scope="row">Detour (ours)</th><td>pixel</td><td>3.3B</td><td>512</td><td><b>0.90</b></td><td>87.8</td></tr><tr class="ours"><th scope="row">Detour (ours)</th><td>pixel</td><td>3.3B</td><td>1024</td><td>0.88</td><td>87.4</td></tr></tbody></table></div>
+<p class="note">Higher is better. No prompt rewriting. More models and the score for each task are below.</p>
+</section>
+<section><h2>Technical details</h2>
+<div class="details"><details><summary><span>The path</span><small>The equations behind the video</small></summary><div class="body"><p>Let <i>c</i>(<i>x</i>) be the DINOv2-B features of an image <i>x</i>, scaled to the same range as the image. Each 768-dimensional feature fills exactly one 16&times;16&times;3 patch, so Φ rearranges the features into an image-shaped map. The noisy state is</p><p class="eq"><i>z</i><sub>t</sub> = <i>t</i> (<i>α</i><sub>t</sub> <i>x</i> + <i>β</i><sub>t</sub> Φ<i>c</i>(<i>x</i>)) + (1 − <i>t</i>) <i>ε</i></p><p class="eq">(<i>α</i><sub>t</sub>, <i>β</i><sub>t</sub>) = <i>g</i><sub>t</sub> (sin <i>θ</i><sub>t</sub>, cos <i>θ</i><sub>t</sub>), &emsp; <i>θ</i><sub>t</sub> = π<i>t</i>/2, &emsp; <i>g</i><sub>t</sub> = 1 + 0.25 sin 2<i>θ</i><sub>t</sub></p><p>The weights start on the features at <i>t</i> = 0 and end on the image at <i>t</i> = 1. Plain pixel flow is the special case α = 1 and β = 0. One network predicts both the image and the features and is trained with a single velocity loss. DINOv2 stays frozen and is only used during training.</p><figure class="fig"><button type="button" class="tile" data-image="/assets/img/detour/full/system.jpg" aria-label="Enlarge figure"><img src="/assets/img/detour/system.jpg" alt="Left: the signal and the noisy state along the path, with features shown in PCA colours. Right: the network." loading="lazy"></button><figcaption>Left: the signal and the noisy state along the path, with features shown in PCA colours. Right: the network.</figcaption></figure></div></details><details><summary><span>What each part adds</span><small>From plain pixel flow to Detour, one change at a time</small></summary><div class="body"><p>Every row uses the same 296M network. Adding DINOv2 features to the path gives the largest single gain.</p><div class="scroll"><table class="dt">
 <thead>
-<tr>
-<th>Model</th>
-<th>FID-10k, 20 ep.</th>
-<th>Δ</th>
-<th>FID-50k, 80 ep.</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Pixel flow (JiT, same network)</td>
-<td>92.8</td>
-<td><span class="u">–</span></td>
-<td>48.3</td>
-</tr>
-<tr>
-<td>+ detour path</td>
-<td>66.6</td>
-<td>−26.2</td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>+ trigonometric mix</td>
-<td>52.7</td>
-<td>−13.9</td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>+ norm bump</td>
-<td>49.1</td>
-<td>−3.6</td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>+ fitted logit-normal <em>t</em>
-</td>
-<td>47.9</td>
-<td>−1.2</td>
-<td>23.4</td>
-</tr>
-<tr>
-<td>+ interval sampling</td>
-<td>45.5</td>
-<td>−2.4</td>
-<td>20.4</td>
-</tr>
-<tr class="ours">
-<td>+ multi-layer code</td>
-<td>38.8</td>
-<td>−6.7</td>
-<td>15.8</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p class="dt-cap">JiT-B, 296M parameters, unguided, Heun 50 with a uniform time grid.</p>
-</div>
-
-<p>Semantic latent diffusion still converges faster, but the detour recovers much of the advantage
-while generating directly in pixels.</p>
-
-<h2 id="imagenet">ImageNet</h2>
-
-<p>At 256×256, Detour-XL/16 reaches <strong>FID-50k 1.43</strong> in 200 epochs; at 512×512, Detour-XL/32 reaches
-<strong>1.59</strong> in 160 epochs. Without guidance the same models reach 3.69 and 4.19.</p>
-
-<p>Both runs were continued, and both now reach <strong>1.35</strong>: 256×256 gets <strong>1.35</strong> at epoch 320, and
-512×512 gets <strong>1.35</strong> at epoch 280. At 512 most of that came from the guidance <em>window</em> rather than
-from the extra epochs — the same setting on [0.05, 0.75] measures 1.46 on two separate
-runs, and widening to [0.05, 0.9], the value 256 already used, gives 1.35. Epoch 320 at 512 is worse
-than 280, so the longer run is not uniformly better.</p>
-
-<p>Guidance matters, and the two kinds compose. Classifier-free guidance<sup class="cit"><a href="#ref-2">2</a></sup> alone plateaus; autoguidance<sup class="cit"><a href="#ref-3">3</a></sup>
-alone is already better at a much lower Inception score; together they are better than either. CFG
-contrasts the conditional velocity against the unconditional one, \(v_c - v_u\); AutoGuidance contrasts
-it against the <em>same model earlier in training</em>, \(v_c - v_g\), using the epoch-20 checkpoint as
-\(v_g\) so it needs no extra training. The two directions are nearly orthogonal (\(\cos \approx 0.2\)),
-so they add:</p>
-
-\[v \;=\; v_u \;+\; s\,(v_c - v_u) \;+\; (a-1)\,(v_c - v_g),
-\qquad t \in [0.05,\, 0.9],\]
-
-<p>with \(v = v_c\) outside that window. The split of labour is clean: <strong>CFG picks the class near noise,
-where the class is still undecided, and AutoGuidance improves quality along the rest of the path.</strong>
-That is also why the window matters — the CFG term goes to zero once the code reveals the class, so
-running it over the whole path only costs compute.</p>
-
-<div class="dt-wrap">
-<div class="dt-scroll">
-<table class="dt">
+<tr><th>Model</th><th>FID-10k, 20 ep.</th><th>&Delta;</th><th>FID-50k, 80 ep.</th></tr>
+</thead><tbody>
+<tr><td>Pixel flow (JiT, same network)</td><td>92.8</td><td><span class="u">&ndash;</span></td><td>48.3</td></tr>
+<tr><td>+ detour path</td><td>66.6</td><td>&minus;26.2</td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>+ trigonometric mix</td><td>52.7</td><td>&minus;13.9</td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>+ norm bump</td><td>49.1</td><td>&minus;3.6</td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>+ fitted logit-normal <em>t</em></td><td>47.9</td><td>&minus;1.2</td><td>23.4</td></tr>
+<tr><td>+ interval sampling</td><td>45.5</td><td>&minus;2.4</td><td>20.4</td></tr>
+<tr class="ours"><td>+ multi-layer code</td><td>38.8</td><td>&minus;6.7</td><td>15.8</td></tr>
+</tbody></table></div><p class="cap">JiT-B, no guidance, Heun solver with 50 steps on a uniform time grid.</p></div></details><details><summary><span>All ImageNet results</span><small>Full tables at 256&times;256 and 512&times;512</small></summary><div class="body"><h3>256&times;256</h3><div class="scroll"><table class="dt">
 <thead>
-<tr class="grp-row">
-<th></th>
-<th class="grp gsep" colspan="2">256, epoch 200</th>
-<th class="grp gsep" colspan="2">256, epoch 320</th>
-<th class="grp gsep" colspan="2">512, epoch 280</th>
-</tr>
-<tr>
-<th>Guidance</th>
-<th class="gsep">FID-50k</th>
-<th>IS</th>
-<th class="gsep">FID-50k</th>
-<th>IS</th>
-<th class="gsep">FID-50k</th>
-<th>IS</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Unguided</td>
-<td class="gsep">3.69</td>
-<td>182</td>
-<td class="gsep">3.24</td>
-<td>192</td>
-<td class="gsep">3.73</td>
-<td>201</td>
-</tr>
-<tr>
-<td>CFG only</td>
-<td class="gsep">2.27</td>
-<td>283</td>
-<td class="gsep">2.13</td>
-<td>300</td>
-<td class="gsep">2.32</td>
-<td>334</td>
-</tr>
-<tr>
-<td>AutoGuidance only</td>
-<td class="gsep">1.81</td>
-<td>210</td>
-<td class="gsep">1.59</td>
-<td>220</td>
-<td class="gsep">1.54</td>
-<td>238</td>
-</tr>
-<tr class="ours">
-<td>CFG + AutoGuidance</td>
-<td class="gsep">1.43</td>
-<td>267</td>
-<td class="gsep">1.35</td>
-<td>267</td>
-<td class="gsep">1.35</td>
-<td>297</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p class="dt-cap">Euler 100 on the grid <em>t</em> = <em>u</em><sup>4</sup>, EMA2, guidance on the
-window [0.05, 0.9]. Each cell uses the best scale for that setting, and AutoGuidance always contrasts
-against the same run at epoch 20.</p>
-</div>
-
-<h3 id="against-the-field">Against the field</h3>
-
-<p>Grey rows are latent-space models, which carry a decoder; the rest are pixel space. The epoch column
-is the one that matters — most entries above us are trained three to eight times longer.</p>
-
-<div class="dt-wrap">
-<div class="dt-scroll">
-<table class="dt">
-<thead>
-<tr>
-<th>Method</th>
-<th>Params</th>
-<th>Ep.</th>
-<th>FID-50k</th>
-<th>IS</th>
-<th>Prec.</th>
-<th>Rec.</th>
-</tr>
-</thead>
-<tbody>
-<tr class="latent">
-<td>DiT-XL/2<sup class="cit"><a href="#ref-4">4</a></sup>
-</td>
-<td>675M</td>
-<td>1400</td>
-<td>2.27</td>
-<td>278</td>
-<td>0.83</td>
-<td>0.57</td>
-</tr>
-<tr class="latent">
-<td>REPA<sup class="cit"><a href="#ref-5">5</a></sup>
-</td>
-<td>675M</td>
-<td>800</td>
-<td>1.42</td>
-<td>306</td>
-<td>0.80</td>
-<td>0.65</td>
-</tr>
-<tr class="latent">
-<td>LightningDiT<sup class="cit"><a href="#ref-6">6</a></sup>
-</td>
-<td>675M</td>
-<td>800</td>
-<td>1.35</td>
-<td>295</td>
-<td>0.79</td>
-<td>0.65</td>
-</tr>
-<tr class="latent">
-<td>RAE<sup class="cit"><a href="#ref-7">7</a></sup>
-</td>
-<td>839M</td>
-<td>800</td>
-<td>1.13</td>
-<td>263</td>
-<td>0.78</td>
-<td>0.67</td>
-</tr>
-<tr>
-<td>ADM-G<sup class="cit"><a href="#ref-8">8</a></sup>
-</td>
-<td>554M</td>
-<td>396</td>
-<td>4.59</td>
-<td>187</td>
-<td>0.82</td>
-<td>0.52</td>
-</tr>
-<tr>
-<td>SiD2<sup class="cit"><a href="#ref-9">9</a></sup>
-</td>
-<td><span class="u">–</span></td>
-<td>1280</td>
-<td>1.38</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>PixNerd<sup class="cit"><a href="#ref-10">10</a></sup>
-</td>
-<td>700M</td>
-<td>320</td>
-<td>1.93</td>
-<td>298</td>
-<td>0.80</td>
-<td>0.60</td>
-</tr>
-<tr>
-<td>DeCo<sup class="cit"><a href="#ref-11">11</a></sup>
-</td>
-<td>682M</td>
-<td>800</td>
-<td>1.62</td>
-<td>301</td>
-<td>0.80</td>
-<td>0.62</td>
-</tr>
-<tr>
-<td>PixelDiT<sup class="cit"><a href="#ref-12">12</a></sup>
-</td>
-<td>797M</td>
-<td>320</td>
-<td>1.61</td>
-<td>293</td>
-<td>0.78</td>
-<td>0.64</td>
-</tr>
-<tr>
-<td>JiT-G/16<sup class="cit"><a href="#ref-13">13</a></sup>
-</td>
-<td>2B</td>
-<td>600</td>
-<td>1.82</td>
-<td>293</td>
-<td>0.79</td>
-<td>0.62</td>
-</tr>
-<tr>
-<td>PixelREPA-H<sup class="cit"><a href="#ref-14">14</a></sup>
-</td>
-<td>953M</td>
-<td>600</td>
-<td>1.81</td>
-<td>317</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>PixelDiT2-H<sup class="cit"><a href="#ref-15">15</a></sup>
-</td>
-<td>1.0B</td>
-<td>600</td>
-<td>1.46</td>
-<td>302</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>PixSGR-H<sup class="cit"><a href="#ref-16">16</a></sup>
-</td>
-<td>875M</td>
-<td>320</td>
-<td>1.51</td>
-<td>311</td>
-<td>0.78</td>
-<td>0.65</td>
-</tr>
+<tr><th>Method</th><th>Params</th><th>Ep.</th><th>FID-50k</th><th>IS</th><th>Prec.</th><th>Rec.</th></tr>
+</thead><tbody>
+<tr class="latent"><td>DiT-XL/2<sup class="cit"><a href="#ref-4">4</a></sup></td><td>675M</td><td>1400</td><td>2.27</td><td>278</td><td>0.83</td><td>0.57</td></tr>
+<tr class="latent"><td>REPA<sup class="cit"><a href="#ref-5">5</a></sup></td><td>675M</td><td>800</td><td>1.42</td><td>306</td><td>0.80</td><td>0.65</td></tr>
+<tr class="latent"><td>LightningDiT<sup class="cit"><a href="#ref-6">6</a></sup></td><td>675M</td><td>800</td><td>1.35</td><td>295</td><td>0.79</td><td>0.65</td></tr>
+<tr class="latent"><td>RAE<sup class="cit"><a href="#ref-7">7</a></sup></td><td>839M</td><td>800</td><td>1.13</td><td>263</td><td>0.78</td><td>0.67</td></tr>
+<tr><td>ADM-G<sup class="cit"><a href="#ref-8">8</a></sup></td><td>554M</td><td>396</td><td>4.59</td><td>187</td><td>0.82</td><td>0.52</td></tr>
+<tr><td>SiD2<sup class="cit"><a href="#ref-9">9</a></sup></td><td><span class="u">&ndash;</span></td><td>1280</td><td>1.38</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>PixNerd<sup class="cit"><a href="#ref-10">10</a></sup></td><td>700M</td><td>320</td><td>1.93</td><td>298</td><td>0.80</td><td>0.60</td></tr>
+<tr><td>DeCo<sup class="cit"><a href="#ref-11">11</a></sup></td><td>682M</td><td>800</td><td>1.62</td><td>301</td><td>0.80</td><td>0.62</td></tr>
+<tr><td>PixelDiT<sup class="cit"><a href="#ref-12">12</a></sup></td><td>797M</td><td>320</td><td>1.61</td><td>293</td><td>0.78</td><td>0.64</td></tr>
+<tr><td>JiT-G/16<sup class="cit"><a href="#ref-13">13</a></sup></td><td>2B</td><td>600</td><td>1.82</td><td>293</td><td>0.79</td><td>0.62</td></tr>
+<tr><td>PixelREPA-H<sup class="cit"><a href="#ref-14">14</a></sup></td><td>953M</td><td>600</td><td>1.81</td><td>317</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>PixelDiT2-H<sup class="cit"><a href="#ref-15">15</a></sup></td><td>1.0B</td><td>600</td><td>1.46</td><td>302</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
 <tr class="sec"><td colspan="7">200 epochs or fewer</td></tr>
-<tr>
-<td>JiT-XL/16<sup class="cit"><a href="#ref-13">13</a></sup>
-</td>
-<td>676M</td>
-<td>200</td>
-<td>2.89</td>
-<td>272</td>
-<td>0.85</td>
-<td>0.66</td>
-</tr>
-<tr>
-<td>JiT-G/16<sup class="cit"><a href="#ref-13">13</a></sup>
-</td>
-<td>2B</td>
-<td>200</td>
-<td>2.15</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>LatentForcing-L<sup class="cit"><a href="#ref-17">17</a></sup>
-</td>
-<td>465M</td>
-<td>200</td>
-<td>2.48</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>Dino Forcing-XL<sup class="cit"><a href="#ref-18">18</a></sup>
-</td>
-<td>686M</td>
-<td>200</td>
-<td>2.13</td>
-<td>310</td>
-<td>0.83</td>
-<td>0.71</td>
-</tr>
-<tr>
-<td>PixelGen<sup class="cit"><a href="#ref-19">19</a></sup>
-</td>
-<td>676M</td>
-<td>160</td>
-<td>1.83</td>
-<td>294</td>
-<td>0.79</td>
-<td>0.63</td>
-</tr>
-<tr class="ours">
-<td>Detour-XL/16</td>
-<td>849M</td>
-<td>200</td>
-<td>1.43</td>
-<td>267</td>
-<td>0.77</td>
-<td>0.65</td>
-</tr>
-<tr class="ours">
-<td>Detour-XL/16</td>
-<td>849M</td>
-<td>320</td>
-<td>1.35</td>
-<td>267</td>
-<td>0.76</td>
-<td>0.67</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p class="dt-cap">ImageNet 256×256. Muted rows are latent-space models, which carry a decoder; the rest generate in pixel space.</p>
-</div>
-
-<div class="dt-wrap">
-<div class="dt-scroll">
-<table class="dt">
+<tr><td>JiT-XL/16<sup class="cit"><a href="#ref-13">13</a></sup></td><td>676M</td><td>200</td><td>2.89</td><td>272</td><td>0.85</td><td>0.66</td></tr>
+<tr><td>JiT-G/16<sup class="cit"><a href="#ref-13">13</a></sup></td><td>2B</td><td>200</td><td>2.15</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>LatentForcing-L<sup class="cit"><a href="#ref-17">17</a></sup></td><td>465M</td><td>200</td><td>2.48</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>Dino Forcing-XL<sup class="cit"><a href="#ref-18">18</a></sup></td><td>686M</td><td>200</td><td>2.13</td><td>310</td><td>0.83</td><td>0.71</td></tr>
+<tr><td>PixelGen<sup class="cit"><a href="#ref-19">19</a></sup></td><td>676M</td><td>160</td><td>1.83</td><td>294</td><td>0.79</td><td>0.63</td></tr>
+<tr class="ours"><td>Detour-XL/16</td><td>849M</td><td>200</td><td>1.43</td><td>267</td><td>0.77</td><td>0.65</td></tr>
+<tr class="ours"><td>Detour-XL/16</td><td>849M</td><td>320</td><td>1.35</td><td>267</td><td>0.76</td><td>0.67</td></tr>
+</tbody></table></div><h3>512&times;512</h3><div class="scroll"><table class="dt">
 <thead>
-<tr>
-<th>Method</th>
-<th>Params</th>
-<th>Ep.</th>
-<th>FID-50k</th>
-<th>IS</th>
-<th>Prec.</th>
-<th>Rec.</th>
-</tr>
-</thead>
-<tbody>
-<tr class="latent">
-<td>DiT-XL/2<sup class="cit"><a href="#ref-4">4</a></sup>
-</td>
-<td>675M</td>
-<td>600</td>
-<td>3.04</td>
-<td>241</td>
-<td>0.84</td>
-<td>0.54</td>
-</tr>
-<tr class="latent">
-<td>REPA<sup class="cit"><a href="#ref-5">5</a></sup>
-</td>
-<td>675M</td>
-<td>200</td>
-<td>2.08</td>
-<td>275</td>
-<td>0.83</td>
-<td>0.58</td>
-</tr>
-<tr class="latent">
-<td>EDM2-XXL<sup class="cit"><a href="#ref-20">20</a></sup>
-</td>
-<td>1.5B</td>
-<td>733</td>
-<td>1.25</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr class="latent">
-<td>RAE<sup class="cit"><a href="#ref-7">7</a></sup>
-</td>
-<td>839M</td>
-<td>400</td>
-<td>1.13</td>
-<td>260</td>
-<td>0.80</td>
-<td>0.63</td>
-</tr>
-<tr>
-<td>ADM-G<sup class="cit"><a href="#ref-8">8</a></sup>
-</td>
-<td>559M</td>
-<td>388</td>
-<td>7.72</td>
-<td>173</td>
-<td>0.87</td>
-<td>0.42</td>
-</tr>
-<tr>
-<td>SiD2<sup class="cit"><a href="#ref-9">9</a></sup>
-</td>
-<td><span class="u">–</span></td>
-<td>1280</td>
-<td>1.48</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>PixNerd<sup class="cit"><a href="#ref-10">10</a></sup>
-</td>
-<td>700M</td>
-<td>320+</td>
-<td>2.45</td>
-<td>276</td>
-<td>0.79</td>
-<td>0.63</td>
-</tr>
-<tr>
-<td>PixelDiT<sup class="cit"><a href="#ref-12">12</a></sup>
-</td>
-<td>797M</td>
-<td>850</td>
-<td>1.81</td>
-<td>279</td>
-<td>0.78</td>
-<td>0.67</td>
-</tr>
-<tr>
-<td>JiT-G/32<sup class="cit"><a href="#ref-13">13</a></sup>
-</td>
-<td>2B</td>
-<td>600</td>
-<td>1.78</td>
-<td>307</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>WaiT-G/32<sup class="cit"><a href="#ref-21">21</a></sup>
-</td>
-<td>2B</td>
-<td>600</td>
-<td>1.67</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>PixSGR-H/32<sup class="cit"><a href="#ref-16">16</a></sup>
-</td>
-<td>879M</td>
-<td>300</td>
-<td>1.60</td>
-<td>318</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>PixelDiT2-H/16<sup class="cit"><a href="#ref-15">15</a></sup>
-</td>
-<td>1.1B</td>
-<td>680</td>
-<td>1.48</td>
-<td>296</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>WaiT-G/16<sup class="cit"><a href="#ref-21">21</a></sup>
-</td>
-<td>2B</td>
-<td>600</td>
-<td>1.30</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
+<tr><th>Method</th><th>Params</th><th>Ep.</th><th>FID-50k</th><th>IS</th><th>Prec.</th><th>Rec.</th></tr>
+</thead><tbody>
+<tr class="latent"><td>DiT-XL/2<sup class="cit"><a href="#ref-4">4</a></sup></td><td>675M</td><td>600</td><td>3.04</td><td>241</td><td>0.84</td><td>0.54</td></tr>
+<tr class="latent"><td>REPA<sup class="cit"><a href="#ref-5">5</a></sup></td><td>675M</td><td>200</td><td>2.08</td><td>275</td><td>0.83</td><td>0.58</td></tr>
+<tr class="latent"><td>EDM2-XXL<sup class="cit"><a href="#ref-20">20</a></sup></td><td>1.5B</td><td>733</td><td>1.25</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr class="latent"><td>RAE<sup class="cit"><a href="#ref-7">7</a></sup></td><td>839M</td><td>400</td><td>1.13</td><td>260</td><td>0.80</td><td>0.63</td></tr>
+<tr><td>ADM-G<sup class="cit"><a href="#ref-8">8</a></sup></td><td>559M</td><td>388</td><td>7.72</td><td>173</td><td>0.87</td><td>0.42</td></tr>
+<tr><td>SiD2<sup class="cit"><a href="#ref-9">9</a></sup></td><td><span class="u">&ndash;</span></td><td>1280</td><td>1.48</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>PixNerd<sup class="cit"><a href="#ref-10">10</a></sup></td><td>700M</td><td>320+</td><td>2.45</td><td>276</td><td>0.79</td><td>0.63</td></tr>
+<tr><td>EPG-L/32<sup class="cit"><a href="#ref-16">16</a></sup></td><td>540M</td><td>800</td><td>2.35</td><td>295</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>DiP-XL/32<sup class="cit"><a href="#ref-36">36</a></sup></td><td>631M</td><td><span class="u">&ndash;</span></td><td>2.31</td><td>292</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>DeCo<sup class="cit"><a href="#ref-11">11</a></sup></td><td>682M</td><td>340</td><td>2.22</td><td>290</td><td>0.80</td><td>0.60</td></tr>
+<tr><td>PixelDiT<sup class="cit"><a href="#ref-12">12</a></sup></td><td>797M</td><td>850</td><td>1.81</td><td>279</td><td>0.78</td><td>0.67</td></tr>
+<tr><td>JiT-G/32<sup class="cit"><a href="#ref-13">13</a></sup></td><td>2B</td><td>600</td><td>1.78</td><td>307</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>WaiT-G/32<sup class="cit"><a href="#ref-21">21</a></sup></td><td>2B</td><td>600</td><td>1.67</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>PixelDiT2-H/16<sup class="cit"><a href="#ref-15">15</a></sup></td><td>1.1B</td><td>680</td><td>1.48</td><td>296</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>WaiT-G/16<sup class="cit"><a href="#ref-21">21</a></sup></td><td>2B</td><td>600</td><td>1.30</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
 <tr class="sec"><td colspan="7">200 epochs or fewer</td></tr>
-<tr>
-<td>JiT-H/32<sup class="cit"><a href="#ref-13">13</a></sup>
-</td>
-<td>956M</td>
-<td>200</td>
-<td>2.51</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>JiT-G/32<sup class="cit"><a href="#ref-13">13</a></sup>
-</td>
-<td>2B</td>
-<td>200</td>
-<td>2.11</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr class="ours">
-<td>Detour-XL/32</td>
-<td>849M</td>
-<td>160</td>
-<td>1.59</td>
-<td>286</td>
-<td>0.79</td>
-<td>0.65</td>
-</tr>
-<tr class="ours">
-<td>Detour-XL/32</td>
-<td>849M</td>
-<td>280</td>
-<td>1.35</td>
-<td>297</td>
-<td>0.79</td>
-<td>0.68</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p class="dt-cap">ImageNet 512×512. Same convention.</p>
-</div>
-
-<h3 id="256256">256×256</h3>
-
-<p>One sample per class from Detour-XL/16 at <strong>epoch 200</strong>,
-CFG 1.75 + AutoGuidance 2.0 — the setting that gives FID-50k 1.43, not the epoch-320 setting quoted
-above. Shown at the model’s native 256×256, uncurated. Click to view at full size.</p>
-
-<div class="in-grid in-grid-256">
-  <figure><img src="/assets/img/detour/in256/009-ostrich.png" data-zoomable="" loading="lazy" alt="ostrich"><figcaption>ostrich</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/015-robin.png" data-zoomable="" loading="lazy" alt="robin"><figcaption>robin</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/033-loggerhead.png" data-zoomable="" loading="lazy" alt="loggerhead"><figcaption>loggerhead</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/088-macaw.png" data-zoomable="" loading="lazy" alt="macaw"><figcaption>macaw</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/100-black-swan.png" data-zoomable="" loading="lazy" alt="black swan"><figcaption>black swan</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/108-sea-anemone.png" data-zoomable="" loading="lazy" alt="sea anemone"><figcaption>sea anemone</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/130-flamingo.png" data-zoomable="" loading="lazy" alt="flamingo"><figcaption>flamingo</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/207-golden-retriever.png" data-zoomable="" loading="lazy" alt="golden retriever"><figcaption>golden retriever</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/250-siberian-husky.png" data-zoomable="" loading="lazy" alt="siberian husky"><figcaption>siberian husky</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/279-arctic-fox.png" data-zoomable="" loading="lazy" alt="arctic fox"><figcaption>arctic fox</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/291-lion.png" data-zoomable="" loading="lazy" alt="lion"><figcaption>lion</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/330-wood-rabbit.png" data-zoomable="" loading="lazy" alt="wood rabbit"><figcaption>wood rabbit</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/360-otter.png" data-zoomable="" loading="lazy" alt="otter"><figcaption>otter</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/386-african-elephant.png" data-zoomable="" loading="lazy" alt="african elephant"><figcaption>african elephant</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/387-lesser-panda.png" data-zoomable="" loading="lazy" alt="lesser panda"><figcaption>lesser panda</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/388-giant-panda.png" data-zoomable="" loading="lazy" alt="giant panda"><figcaption>giant panda</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/417-balloon.png" data-zoomable="" loading="lazy" alt="balloon"><figcaption>balloon</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/483-castle.png" data-zoomable="" loading="lazy" alt="castle"><figcaption>castle</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/510-container-ship.png" data-zoomable="" loading="lazy" alt="container ship"><figcaption>container ship</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/812-space-shuttle.png" data-zoomable="" loading="lazy" alt="space shuttle"><figcaption>space shuttle</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/829-streetcar.png" data-zoomable="" loading="lazy" alt="streetcar"><figcaption>streetcar</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/928-ice-cream.png" data-zoomable="" loading="lazy" alt="ice cream"><figcaption>ice cream</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/948-granny-smith.png" data-zoomable="" loading="lazy" alt="granny smith"><figcaption>granny smith</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/949-strawberry.png" data-zoomable="" loading="lazy" alt="strawberry"><figcaption>strawberry</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/963-pizza.png" data-zoomable="" loading="lazy" alt="pizza"><figcaption>pizza</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/970-alp.png" data-zoomable="" loading="lazy" alt="alp"><figcaption>alp</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/975-lakeside.png" data-zoomable="" loading="lazy" alt="lakeside"><figcaption>lakeside</figcaption></figure>
-  <figure><img src="/assets/img/detour/in256/980-volcano.png" data-zoomable="" loading="lazy" alt="volcano"><figcaption>volcano</figcaption></figure>
-</div>
-
-<h3 id="512512">512×512</h3>
-
-<p>Detour-XL/32, CFG 2.5 + AutoGuidance 2.0, at the native
-512×512. Fifteen picks selected from a 50k sampling run — chosen, unlike the 256 grid above, which is
-one sample per class.</p>
-
-<div class="in-grid in-grid-512">
-  <figure><img src="/assets/img/detour/in512/00-001-goldfish.png" data-zoomable="" loading="lazy" alt="goldfish"><figcaption>goldfish</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/01-022-bald-eagle.png" data-zoomable="" loading="lazy" alt="bald eagle"><figcaption>bald eagle</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/02-145-king-penguin.png" data-zoomable="" loading="lazy" alt="king penguin"><figcaption>king penguin</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/03-292-tiger.png" data-zoomable="" loading="lazy" alt="tiger"><figcaption>tiger</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/04-323-monarch.png" data-zoomable="" loading="lazy" alt="monarch"><figcaption>monarch</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/05-089-sulphur-crested-cockatoo.png" data-zoomable="" loading="lazy" alt="sulphur crested cockatoo"><figcaption>sulphur crested cockatoo</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/06-296-ice-bear.png" data-zoomable="" loading="lazy" alt="ice bear"><figcaption>ice bear</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/07-340-zebra.png" data-zoomable="" loading="lazy" alt="zebra"><figcaption>zebra</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/08-107-jellyfish.png" data-zoomable="" loading="lazy" alt="jellyfish"><figcaption>jellyfish</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/09-973-coral-reef.png" data-zoomable="" loading="lazy" alt="coral reef"><figcaption>coral reef</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/10-425-barn.png" data-zoomable="" loading="lazy" alt="barn"><figcaption>barn</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/11-437-beacon.png" data-zoomable="" loading="lazy" alt="beacon"><figcaption>beacon</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/12-933-cheeseburger.png" data-zoomable="" loading="lazy" alt="cheeseburger"><figcaption>cheeseburger</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/13-985-daisy.png" data-zoomable="" loading="lazy" alt="daisy"><figcaption>daisy</figcaption></figure>
-  <figure><img src="/assets/img/detour/in512/14-992-agaric.png" data-zoomable="" loading="lazy" alt="agaric"><figcaption>agaric</figcaption></figure>
-</div>
-
-<h2 id="text-to-image">Text to image</h2>
-
-<p>The path needs no class labels, so it transfers to text-to-image directly. With matched networks
-it reaches comparable text alignment in <strong>1.5× fewer training iterations</strong> than plain pixel flow.</p>
-
-<p>A 3.3B model scores <strong>GenEval 0.90 / DPG-Bench 87.8</strong> at 512×512 and <strong>0.88 / 87.4</strong> at 1024×1024 —
-ahead of the pixel-space models we compare against at both resolutions, while keeping the fine
-textures and rendered text that a semantic-latent decoder can lose.</p>
-
-<p>Both Detour rows are the same checkpoint, evaluated at the two resolutions it was trained on. No prompt
-rewriting is used anywhere. Muted rows are latent-space models.</p>
-
-<h3 id="geneval">GenEval</h3>
-
-<div class="dt-wrap">
-<div class="dt-scroll">
-<table class="dt">
+<tr><td>JiT-H/32<sup class="cit"><a href="#ref-13">13</a></sup></td><td>956M</td><td>200</td><td>2.51</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>JiT-G/32<sup class="cit"><a href="#ref-13">13</a></sup></td><td>2B</td><td>200</td><td>2.11</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr class="ours"><td>Detour-XL/32</td><td>849M</td><td>160</td><td>1.59</td><td>286</td><td>0.79</td><td>0.65</td></tr>
+<tr class="ours"><td>Detour-XL/32</td><td>849M</td><td>280</td><td>1.35</td><td>297</td><td>0.79</td><td>0.68</td></tr>
+</tbody></table></div><p class="cap">Grey rows are latent-space models, which use a decoder. All other rows generate pixels directly.</p></div></details><details><summary><span>Guidance</span><small>Classifier-free guidance and AutoGuidance together</small></summary><div class="body"><p>Classifier-free guidance (CFG)<sup class="cit"><a href="#ref-2">2</a></sup> compares the prediction with an unconditional one. AutoGuidance<sup class="cit"><a href="#ref-3">3</a></sup> compares it with an earlier checkpoint of the same model, here epoch 20. The two directions are nearly orthogonal, so we add them:</p><p class="eq"><i>v</i> = <i>v</i><sub>u</sub> + <i>s</i> (<i>v</i><sub>c</sub> − <i>v</i><sub>u</sub>) + (<i>a</i> − 1) (<i>v</i><sub>c</sub> − <i>v</i><sub>g</sub>)</p><p>Both are applied for <i>t</i> between 0.05 and 0.9. CFG helps near noise, where the class is still undecided, and AutoGuidance improves quality along the rest of the path. At 512&times;512, widening this window from 0.75 to 0.9 improved FID-50k from 1.46 to 1.35.</p><div class="scroll"><table class="dt">
 <thead>
-<tr>
-<th>Method</th>
-<th>Params</th>
-<th>Res</th>
-<th>Single</th>
-<th>Two</th>
-<th>Count</th>
-<th>Colors</th>
-<th>Position</th>
-<th>Attr.</th>
-<th>Overall</th>
-</tr>
-</thead>
-<tbody>
-<tr class="latent">
-<td>SD3-Medium<sup class="cit"><a href="#ref-22">22</a></sup>
-</td>
-<td>2B</td>
-<td>1024</td>
-<td>0.98</td>
-<td>0.74</td>
-<td>0.63</td>
-<td>0.67</td>
-<td>0.34</td>
-<td>0.36</td>
-<td>0.62</td>
-</tr>
-<tr class="latent">
-<td>FLUX.1-dev<sup class="cit"><a href="#ref-23">23</a></sup>
-</td>
-<td>12B</td>
-<td>1024</td>
-<td>0.98</td>
-<td>0.81</td>
-<td>0.74</td>
-<td>0.79</td>
-<td>0.22</td>
-<td>0.45</td>
-<td>0.66</td>
-</tr>
-<tr class="latent">
-<td>SANA-1.6B<sup class="cit"><a href="#ref-24">24</a></sup>
-</td>
-<td>1.6B</td>
-<td>1024</td>
-<td>0.99</td>
-<td>0.77</td>
-<td>0.62</td>
-<td>0.88</td>
-<td>0.21</td>
-<td>0.47</td>
-<td>0.66</td>
-</tr>
-<tr class="latent">
-<td>Lumina-Image 2.0<sup class="cit"><a href="#ref-25">25</a></sup>
-</td>
-<td>2.6B</td>
-<td>1024</td>
-<td><span class="u">–</span></td>
-<td>0.87</td>
-<td>0.67</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td>0.62</td>
-<td>0.73</td>
-</tr>
-<tr class="latent">
-<td>Z-Image-Turbo<sup class="cit"><a href="#ref-26">26</a></sup>
-</td>
-<td>6B</td>
-<td>1024</td>
-<td>1.00</td>
-<td>0.95</td>
-<td>0.77</td>
-<td>0.89</td>
-<td>0.65</td>
-<td>0.68</td>
-<td>0.82</td>
-</tr>
-<tr class="latent">
-<td>Qwen-Image<sup class="cit"><a href="#ref-27">27</a></sup>
-</td>
-<td>20B</td>
-<td>1024</td>
-<td>0.99</td>
-<td>0.92</td>
-<td>0.89</td>
-<td>0.88</td>
-<td>0.76</td>
-<td>0.77</td>
-<td>0.87</td>
-</tr>
-<tr>
-<td>PixNerd-XXL/16<sup class="cit"><a href="#ref-10">10</a></sup>
-</td>
-<td>1.2B</td>
-<td>512</td>
-<td>0.97</td>
-<td>0.86</td>
-<td>0.44</td>
-<td>0.83</td>
-<td>0.71</td>
-<td>0.53</td>
-<td>0.73</td>
-</tr>
-<tr>
-<td>PixelDiT<sup class="cit"><a href="#ref-12">12</a></sup>
-</td>
-<td>1.3B</td>
-<td>512</td>
-<td>1.00</td>
-<td>0.94</td>
-<td>0.70</td>
-<td>0.90</td>
-<td>0.53</td>
-<td>0.65</td>
-<td>0.78</td>
-</tr>
-<tr>
-<td>PixelGen-XXL/16<sup class="cit"><a href="#ref-19">19</a></sup>
-</td>
-<td>1.1B</td>
-<td>512</td>
-<td>0.99</td>
-<td>0.88</td>
-<td>0.59</td>
-<td>0.90</td>
-<td>0.70</td>
-<td>0.70</td>
-<td>0.79</td>
-</tr>
-<tr>
-<td>DeCo-XXL/16<sup class="cit"><a href="#ref-11">11</a></sup>
-</td>
-<td>1.1B</td>
-<td>512</td>
-<td>1.00</td>
-<td>0.92</td>
-<td>0.72</td>
-<td>0.91</td>
-<td>0.80</td>
-<td>0.79</td>
-<td>0.86</td>
-</tr>
-<tr>
-<td>RG-T2I-L/16<sup class="cit"><a href="#ref-28">28</a></sup>
-</td>
-<td>0.9B</td>
-<td>512</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td>0.89</td>
-</tr>
-<tr>
-<td>MiniT2I-L/16<sup class="cit"><a href="#ref-29">29</a></sup>
-</td>
-<td>0.9B</td>
-<td>512</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td>0.88</td>
-</tr>
-<tr>
-<td>PixelFlow-XL/4<sup class="cit"><a href="#ref-30">30</a></sup>
-</td>
-<td>0.9B</td>
-<td>512</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td>0.60</td>
-</tr>
-<tr>
-<td>Iris<sup class="cit"><a href="#ref-31">31</a></sup>
-</td>
-<td>3B</td>
-<td>1024</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td>0.80</td>
-</tr>
-<tr>
-<td>Tuna-2<sup class="cit"><a href="#ref-32">32</a></sup>
-</td>
-<td>7B</td>
-<td>1024</td>
-<td>0.99</td>
-<td>0.96</td>
-<td>0.80</td>
-<td>0.91</td>
-<td>0.84</td>
-<td>0.76</td>
-<td>0.87</td>
-</tr>
-<tr class="ours">
-<td>Detour</td>
-<td>3.3B</td>
-<td>512</td>
-<td>1.00</td>
-<td>0.96</td>
-<td>0.83</td>
-<td>0.93</td>
-<td>0.86</td>
-<td>0.81</td>
-<td>0.90</td>
-</tr>
-<tr class="ours">
-<td>Detour</td>
-<td>3.3B</td>
-<td>1024</td>
-<td>0.98</td>
-<td>0.98</td>
-<td>0.78</td>
-<td>0.89</td>
-<td>0.83</td>
-<td>0.82</td>
-<td>0.88</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p class="dt-cap">Counting and position are the two tasks that need the layout settled before any
-texture is drawn — and the two that pixel-space models usually lose.</p>
-</div>
-
-<h3 id="dpg-bench">DPG-Bench</h3>
-
-<div class="dt-wrap">
-<div class="dt-scroll">
-<table class="dt">
+<tr class="grp-row"><th></th><th class="grp gsep" colspan="2">256, epoch 200</th><th class="grp gsep" colspan="2">256, epoch 320</th><th class="grp gsep" colspan="2">512, epoch 280</th></tr>
+<tr><th>Guidance</th><th class="gsep">FID-50k</th><th>IS</th><th class="gsep">FID-50k</th><th>IS</th><th class="gsep">FID-50k</th><th>IS</th></tr>
+</thead><tbody>
+<tr><td>Unguided</td><td class="gsep">3.69</td><td>182</td><td class="gsep">3.24</td><td>192</td><td class="gsep">3.73</td><td>201</td></tr>
+<tr><td>CFG only</td><td class="gsep">2.27</td><td>283</td><td class="gsep">2.13</td><td>300</td><td class="gsep">2.32</td><td>334</td></tr>
+<tr><td>AutoGuidance only</td><td class="gsep">1.81</td><td>210</td><td class="gsep">1.59</td><td>220</td><td class="gsep">1.54</td><td>238</td></tr>
+<tr class="ours"><td>CFG + AutoGuidance</td><td class="gsep">1.43</td><td>267</td><td class="gsep">1.35</td><td>267</td><td class="gsep">1.35</td><td>297</td></tr>
+</tbody></table></div><p class="cap">Euler solver, 100 steps. Each cell uses the best scale for that setting.</p></div></details><details><summary><span>All text-to-image results</span><small>Scores for each task, training curves and architecture</small></summary><div class="body"><h3>GenEval</h3><div class="scroll"><table class="dt">
 <thead>
-<tr>
-<th>Method</th>
-<th>Params</th>
-<th>Res</th>
-<th>Global</th>
-<th>Entity</th>
-<th>Attribute</th>
-<th>Relation</th>
-<th>Other</th>
-<th>Overall</th>
-</tr>
-</thead>
-<tbody>
-<tr class="latent">
-<td>SD3-Medium<sup class="cit"><a href="#ref-22">22</a></sup>
-</td>
-<td>2B</td>
-<td>1024</td>
-<td>87.9</td>
-<td>91.0</td>
-<td>88.8</td>
-<td>80.7</td>
-<td>88.7</td>
-<td>84.1</td>
-</tr>
-<tr class="latent">
-<td>FLUX.1-dev<sup class="cit"><a href="#ref-23">23</a></sup>
-</td>
-<td>12B</td>
-<td>1024</td>
-<td>74.4</td>
-<td>90.0</td>
-<td>89.0</td>
-<td>90.9</td>
-<td>88.3</td>
-<td>83.8</td>
-</tr>
-<tr class="latent">
-<td>SANA-1.6B<sup class="cit"><a href="#ref-24">24</a></sup>
-</td>
-<td>1.6B</td>
-<td>1024</td>
-<td>86.0</td>
-<td>91.5</td>
-<td>88.9</td>
-<td>91.9</td>
-<td>90.7</td>
-<td>84.8</td>
-</tr>
-<tr class="latent">
-<td>Lumina-Image 2.0<sup class="cit"><a href="#ref-25">25</a></sup>
-</td>
-<td>2.6B</td>
-<td>1024</td>
-<td><span class="u">–</span></td>
-<td>92.0</td>
-<td>90.2</td>
-<td>94.9</td>
-<td><span class="u">–</span></td>
-<td>87.2</td>
-</tr>
-<tr class="latent">
-<td>Z-Image-Turbo<sup class="cit"><a href="#ref-26">26</a></sup>
-</td>
-<td>6B</td>
-<td>1024</td>
-<td>91.3</td>
-<td>89.6</td>
-<td>90.1</td>
-<td>92.2</td>
-<td>88.7</td>
-<td>84.9</td>
-</tr>
-<tr class="latent">
-<td>Qwen-Image<sup class="cit"><a href="#ref-27">27</a></sup>
-</td>
-<td>20B</td>
-<td>1024</td>
-<td>91.3</td>
-<td>91.6</td>
-<td>92.0</td>
-<td>94.3</td>
-<td>92.7</td>
-<td>88.3</td>
-</tr>
-<tr>
-<td>PixNerd-XXL/16<sup class="cit"><a href="#ref-10">10</a></sup>
-</td>
-<td>1.2B</td>
-<td>512</td>
-<td>80.5</td>
-<td>87.9</td>
-<td>87.2</td>
-<td>91.3</td>
-<td>72.8</td>
-<td>80.9</td>
-</tr>
-<tr>
-<td>PixelDiT<sup class="cit"><a href="#ref-12">12</a></sup>
-</td>
-<td>1.3B</td>
-<td>512</td>
-<td>88.0</td>
-<td>90.9</td>
-<td>87.6</td>
-<td>89.8</td>
-<td>88.5</td>
-<td>83.7</td>
-</tr>
-<tr>
-<td>PixelGen-XXL/16<sup class="cit"><a href="#ref-19">19</a></sup>
-</td>
-<td>1.1B</td>
-<td>512</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>DeCo-XXL/16<sup class="cit"><a href="#ref-11">11</a></sup>
-</td>
-<td>1.1B</td>
-<td>512</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td>81.4</td>
-</tr>
-<tr>
-<td>RG-T2I-L/16<sup class="cit"><a href="#ref-28">28</a></sup>
-</td>
-<td>0.9B</td>
-<td>512</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td>87.1</td>
-</tr>
-<tr>
-<td>MiniT2I-L/16<sup class="cit"><a href="#ref-29">29</a></sup>
-</td>
-<td>0.9B</td>
-<td>512</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td>85.9</td>
-</tr>
-<tr>
-<td>PixelFlow-XL/4<sup class="cit"><a href="#ref-30">30</a></sup>
-</td>
-<td>0.9B</td>
-<td>512</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td>77.9</td>
-</tr>
-<tr>
-<td>Iris<sup class="cit"><a href="#ref-31">31</a></sup>
-</td>
-<td>3B</td>
-<td>1024</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-<td>86.5</td>
-</tr>
-<tr>
-<td>Tuna-2<sup class="cit"><a href="#ref-32">32</a></sup>
-</td>
-<td>7B</td>
-<td>1024</td>
-<td>89.5</td>
-<td>91.4</td>
-<td>92.1</td>
-<td>91.9</td>
-<td>88.8</td>
-<td>86.5</td>
-</tr>
-<tr class="ours">
-<td>Detour</td>
-<td>3.3B</td>
-<td>512</td>
-<td>85.3</td>
-<td>92.5</td>
-<td>90.7</td>
-<td>94.9</td>
-<td>85.7</td>
-<td>87.8</td>
-</tr>
-<tr class="ours">
-<td>Detour</td>
-<td>3.3B</td>
-<td>1024</td>
-<td>85.3</td>
-<td>92.3</td>
-<td>90.4</td>
-<td>94.9</td>
-<td>85.9</td>
-<td>87.4</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p class="dt-cap">DPG-Bench. Baselines are from the original papers or from Tuna-2, SANA, Janus-Pro and Qwen-Image.</p>
-</div>
-
-<p>The GenEval per-task breakdown is where the path shows itself. Counting (0.83) and position (0.86) are
-the two tasks that need the layout settled before any texture is drawn, and they are exactly where
-pixel-space models fall down — PixNerd scores 0.44 on counting, PixelDiT 0.53 on position. Deciding
-semantics first is worth more there than anywhere else.</p>
-
-<figure class="detour-fig">
-  <img src="/assets/img/detour/t2i_convergence.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/full/t2i_convergence.jpg" alt="Text-to-image convergence against plain pixel flow">
-</figure>
-
-<figure class="detour-fig">
-  <img src="/assets/img/detour/t2i_text_render.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/full/t2i_text_render.jpg" alt="Rendered text">
-</figure>
-
-<h2 id="gallery">Gallery</h2>
-
-<p>Samples from the 3.3B model at about 1024×1024 and several aspect ratios.
-Click any image to open it at full resolution.</p>
-
-<div class="detour-grid">
-
-  
-  <img src="/assets/img/detour/gallery/s01.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s01.jpg" loading="lazy" alt="Sample 1">
-
-  
-  <img src="/assets/img/detour/gallery/s02.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s02.jpg" loading="lazy" alt="Sample 2">
-
-  
-  <img src="/assets/img/detour/gallery/s03.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s03.jpg" loading="lazy" alt="Sample 3">
-
-  
-  <img src="/assets/img/detour/gallery/s04.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s04.jpg" loading="lazy" alt="Sample 4">
-
-  
-  <img src="/assets/img/detour/gallery/s05.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s05.jpg" loading="lazy" alt="Sample 5">
-
-  
-  <img src="/assets/img/detour/gallery/s06.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s06.jpg" loading="lazy" alt="Sample 6">
-
-  
-  <img src="/assets/img/detour/gallery/s07.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s07.jpg" loading="lazy" alt="Sample 7">
-
-  
-  <img src="/assets/img/detour/gallery/s08.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s08.jpg" loading="lazy" alt="Sample 8">
-
-  
-  <img src="/assets/img/detour/gallery/s09.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s09.jpg" loading="lazy" alt="Sample 9">
-
-  
-  <img src="/assets/img/detour/gallery/s10.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s10.jpg" loading="lazy" alt="Sample 10">
-
-  
-  <img src="/assets/img/detour/gallery/s11.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s11.jpg" loading="lazy" alt="Sample 11">
-
-  
-  <img src="/assets/img/detour/gallery/s12.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s12.jpg" loading="lazy" alt="Sample 12">
-
-  
-  <img src="/assets/img/detour/gallery/s13.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s13.jpg" loading="lazy" alt="Sample 13">
-
-  
-  <img src="/assets/img/detour/gallery/s14.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s14.jpg" loading="lazy" alt="Sample 14">
-
-  
-  <img src="/assets/img/detour/gallery/s15.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s15.jpg" loading="lazy" alt="Sample 15">
-
-  
-  <img src="/assets/img/detour/gallery/s16.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s16.jpg" loading="lazy" alt="Sample 16">
-
-  
-  <img src="/assets/img/detour/gallery/s17.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s17.jpg" loading="lazy" alt="Sample 17">
-
-  
-  <img src="/assets/img/detour/gallery/s18.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s18.jpg" loading="lazy" alt="Sample 18">
-
-  
-  <img src="/assets/img/detour/gallery/s19.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s19.jpg" loading="lazy" alt="Sample 19">
-
-  
-  <img src="/assets/img/detour/gallery/s20.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s20.jpg" loading="lazy" alt="Sample 20">
-
-  
-  <img src="/assets/img/detour/gallery/s21.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s21.jpg" loading="lazy" alt="Sample 21">
-
-  
-  <img src="/assets/img/detour/gallery/s22.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s22.jpg" loading="lazy" alt="Sample 22">
-
-  
-  <img src="/assets/img/detour/gallery/s23.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s23.jpg" loading="lazy" alt="Sample 23">
-
-  
-  <img src="/assets/img/detour/gallery/s24.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s24.jpg" loading="lazy" alt="Sample 24">
-
-  
-  <img src="/assets/img/detour/gallery/s25.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s25.jpg" loading="lazy" alt="Sample 25">
-
-  
-  <img src="/assets/img/detour/gallery/s26.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s26.jpg" loading="lazy" alt="Sample 26">
-
-  
-  <img src="/assets/img/detour/gallery/s27.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s27.jpg" loading="lazy" alt="Sample 27">
-
-  
-  <img src="/assets/img/detour/gallery/s28.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s28.jpg" loading="lazy" alt="Sample 28">
-
-  
-  <img src="/assets/img/detour/gallery/s29.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s29.jpg" loading="lazy" alt="Sample 29">
-
-  
-  <img src="/assets/img/detour/gallery/s30.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s30.jpg" loading="lazy" alt="Sample 30">
-
-  
-  <img src="/assets/img/detour/gallery/s31.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s31.jpg" loading="lazy" alt="Sample 31">
-
-  
-  <img src="/assets/img/detour/gallery/s32.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s32.jpg" loading="lazy" alt="Sample 32">
-
-  
-  <img src="/assets/img/detour/gallery/s33.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s33.jpg" loading="lazy" alt="Sample 33">
-
-  
-  <img src="/assets/img/detour/gallery/s34.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s34.jpg" loading="lazy" alt="Sample 34">
-
-  
-  <img src="/assets/img/detour/gallery/s35.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s35.jpg" loading="lazy" alt="Sample 35">
-
-  
-  <img src="/assets/img/detour/gallery/s36.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s36.jpg" loading="lazy" alt="Sample 36">
-
-  
-  <img src="/assets/img/detour/gallery/s37.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/gallery/full/s37.jpg" loading="lazy" alt="Sample 37">
-
-</div>
-
-<h3 id="more-samples">More samples</h3>
-
-<p>Fifty-two further samples from the same model, the set used in the appendix.
-These sheets were saved at a lower resolution than the gallery above, so the
-full-size view tops out near the model’s own 1024 px rather than above it.</p>
-
-<div class="detour-grid">
-
-  
-  <img src="/assets/img/detour/appendix/a01.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a01.jpg" loading="lazy" alt="Appendix sample 1">
-
-  
-  <img src="/assets/img/detour/appendix/a02.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a02.jpg" loading="lazy" alt="Appendix sample 2">
-
-  
-  <img src="/assets/img/detour/appendix/a03.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a03.jpg" loading="lazy" alt="Appendix sample 3">
-
-  
-  <img src="/assets/img/detour/appendix/a04.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a04.jpg" loading="lazy" alt="Appendix sample 4">
-
-  
-  <img src="/assets/img/detour/appendix/a05.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a05.jpg" loading="lazy" alt="Appendix sample 5">
-
-  
-  <img src="/assets/img/detour/appendix/a06.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a06.jpg" loading="lazy" alt="Appendix sample 6">
-
-  
-  <img src="/assets/img/detour/appendix/a07.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a07.jpg" loading="lazy" alt="Appendix sample 7">
-
-  
-  <img src="/assets/img/detour/appendix/a08.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a08.jpg" loading="lazy" alt="Appendix sample 8">
-
-  
-  <img src="/assets/img/detour/appendix/a09.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a09.jpg" loading="lazy" alt="Appendix sample 9">
-
-  
-  <img src="/assets/img/detour/appendix/a10.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a10.jpg" loading="lazy" alt="Appendix sample 10">
-
-  
-  <img src="/assets/img/detour/appendix/a11.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a11.jpg" loading="lazy" alt="Appendix sample 11">
-
-  
-  <img src="/assets/img/detour/appendix/a12.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a12.jpg" loading="lazy" alt="Appendix sample 12">
-
-  
-  <img src="/assets/img/detour/appendix/a13.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a13.jpg" loading="lazy" alt="Appendix sample 13">
-
-  
-  <img src="/assets/img/detour/appendix/a14.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a14.jpg" loading="lazy" alt="Appendix sample 14">
-
-  
-  <img src="/assets/img/detour/appendix/a15.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a15.jpg" loading="lazy" alt="Appendix sample 15">
-
-  
-  <img src="/assets/img/detour/appendix/a16.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a16.jpg" loading="lazy" alt="Appendix sample 16">
-
-  
-  <img src="/assets/img/detour/appendix/a17.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a17.jpg" loading="lazy" alt="Appendix sample 17">
-
-  
-  <img src="/assets/img/detour/appendix/a18.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a18.jpg" loading="lazy" alt="Appendix sample 18">
-
-  
-  <img src="/assets/img/detour/appendix/a19.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a19.jpg" loading="lazy" alt="Appendix sample 19">
-
-  
-  <img src="/assets/img/detour/appendix/a20.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a20.jpg" loading="lazy" alt="Appendix sample 20">
-
-  
-  <img src="/assets/img/detour/appendix/a21.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a21.jpg" loading="lazy" alt="Appendix sample 21">
-
-  
-  <img src="/assets/img/detour/appendix/a22.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a22.jpg" loading="lazy" alt="Appendix sample 22">
-
-  
-  <img src="/assets/img/detour/appendix/a23.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a23.jpg" loading="lazy" alt="Appendix sample 23">
-
-  
-  <img src="/assets/img/detour/appendix/a24.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a24.jpg" loading="lazy" alt="Appendix sample 24">
-
-  
-  <img src="/assets/img/detour/appendix/a25.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a25.jpg" loading="lazy" alt="Appendix sample 25">
-
-  
-  <img src="/assets/img/detour/appendix/a26.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a26.jpg" loading="lazy" alt="Appendix sample 26">
-
-  
-  <img src="/assets/img/detour/appendix/a27.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a27.jpg" loading="lazy" alt="Appendix sample 27">
-
-  
-  <img src="/assets/img/detour/appendix/a28.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a28.jpg" loading="lazy" alt="Appendix sample 28">
-
-  
-  <img src="/assets/img/detour/appendix/a29.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a29.jpg" loading="lazy" alt="Appendix sample 29">
-
-  
-  <img src="/assets/img/detour/appendix/a30.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a30.jpg" loading="lazy" alt="Appendix sample 30">
-
-  
-  <img src="/assets/img/detour/appendix/a31.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a31.jpg" loading="lazy" alt="Appendix sample 31">
-
-  
-  <img src="/assets/img/detour/appendix/a32.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a32.jpg" loading="lazy" alt="Appendix sample 32">
-
-  
-  <img src="/assets/img/detour/appendix/a33.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a33.jpg" loading="lazy" alt="Appendix sample 33">
-
-  
-  <img src="/assets/img/detour/appendix/a34.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a34.jpg" loading="lazy" alt="Appendix sample 34">
-
-  
-  <img src="/assets/img/detour/appendix/a35.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a35.jpg" loading="lazy" alt="Appendix sample 35">
-
-  
-  <img src="/assets/img/detour/appendix/a36.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a36.jpg" loading="lazy" alt="Appendix sample 36">
-
-  
-  <img src="/assets/img/detour/appendix/a37.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a37.jpg" loading="lazy" alt="Appendix sample 37">
-
-  
-  <img src="/assets/img/detour/appendix/a38.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a38.jpg" loading="lazy" alt="Appendix sample 38">
-
-  
-  <img src="/assets/img/detour/appendix/a39.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a39.jpg" loading="lazy" alt="Appendix sample 39">
-
-  
-  <img src="/assets/img/detour/appendix/a40.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a40.jpg" loading="lazy" alt="Appendix sample 40">
-
-  
-  <img src="/assets/img/detour/appendix/a41.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a41.jpg" loading="lazy" alt="Appendix sample 41">
-
-  
-  <img src="/assets/img/detour/appendix/a42.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a42.jpg" loading="lazy" alt="Appendix sample 42">
-
-  
-  <img src="/assets/img/detour/appendix/a43.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a43.jpg" loading="lazy" alt="Appendix sample 43">
-
-  
-  <img src="/assets/img/detour/appendix/a44.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a44.jpg" loading="lazy" alt="Appendix sample 44">
-
-  
-  <img src="/assets/img/detour/appendix/a45.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a45.jpg" loading="lazy" alt="Appendix sample 45">
-
-  
-  <img src="/assets/img/detour/appendix/a46.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a46.jpg" loading="lazy" alt="Appendix sample 46">
-
-  
-  <img src="/assets/img/detour/appendix/a47.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a47.jpg" loading="lazy" alt="Appendix sample 47">
-
-  
-  <img src="/assets/img/detour/appendix/a48.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a48.jpg" loading="lazy" alt="Appendix sample 48">
-
-  
-  <img src="/assets/img/detour/appendix/a49.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a49.jpg" loading="lazy" alt="Appendix sample 49">
-
-  
-  <img src="/assets/img/detour/appendix/a50.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a50.jpg" loading="lazy" alt="Appendix sample 50">
-
-  
-  <img src="/assets/img/detour/appendix/a51.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a51.jpg" loading="lazy" alt="Appendix sample 51">
-
-  
-  <img src="/assets/img/detour/appendix/a52.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/appendix/full/a52.jpg" loading="lazy" alt="Appendix sample 52">
-
-</div>
-
-<h2 id="vision-encoder-and-code-dimension">Vision encoder and code dimension</h2>
-
-<p>The default code is DINOv2-B with 768 channels, chosen because that is exactly a 16×16×3 pixel
-patch: the pixel shuffle \(\Phi\) maps the code into an RGB-shaped state without changing its dimension
-or its norm. Two questions follow — what happens when the code dimension does not match, and does the
-choice of encoder matter at all? All runs below are JiT-B/16 on ImageNet 256 for 80 epochs, unguided,
-with the same sampler: relative comparisons, not best achievable numbers.</p>
-
-<figure class="detour-fig">
-  <img src="/assets/img/detour/codedim.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/full/codedim.jpg" alt="Code dimension and encoder ablations">
-  <figcaption>Unguided FID-10k during training. Left: projecting a 1024-channel DINOv2-L code down to 768 against padding the state to four channels. Right: three different encoders at the same 768 channels.</figcaption>
-</figure>
-
-<div class="dt-wrap">
-<div class="dt-scroll">
-<table class="dt">
+<tr><th>Method</th><th>Params</th><th>Res</th><th>Single</th><th>Two</th><th>Count</th><th>Colors</th><th>Position</th><th>Attr.</th><th>Overall</th></tr>
+</thead><tbody>
+<tr class="latent"><td>SD3-Medium<sup class="cit"><a href="#ref-22">22</a></sup></td><td>2B</td><td>1024</td><td>0.98</td><td>0.74</td><td>0.63</td><td>0.67</td><td>0.34</td><td>0.36</td><td>0.62</td></tr>
+<tr class="latent"><td>FLUX.1-dev<sup class="cit"><a href="#ref-23">23</a></sup></td><td>12B</td><td>1024</td><td>0.98</td><td>0.81</td><td>0.74</td><td>0.79</td><td>0.22</td><td>0.45</td><td>0.66</td></tr>
+<tr class="latent"><td>SANA-1.6B<sup class="cit"><a href="#ref-24">24</a></sup></td><td>1.6B</td><td>1024</td><td>0.99</td><td>0.77</td><td>0.62</td><td>0.88</td><td>0.21</td><td>0.47</td><td>0.66</td></tr>
+<tr class="latent"><td>Lumina-Image 2.0<sup class="cit"><a href="#ref-25">25</a></sup></td><td>2.6B</td><td>1024</td><td><span class="u">&ndash;</span></td><td>0.87</td><td>0.67</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td>0.62</td><td>0.73</td></tr>
+<tr class="latent"><td>Z-Image-Turbo<sup class="cit"><a href="#ref-26">26</a></sup></td><td>6B</td><td>1024</td><td>1.00</td><td>0.95</td><td>0.77</td><td>0.89</td><td>0.65</td><td>0.68</td><td>0.82</td></tr>
+<tr class="latent"><td>Qwen-Image<sup class="cit"><a href="#ref-27">27</a></sup></td><td>20B</td><td>1024</td><td>0.99</td><td>0.92</td><td>0.89</td><td>0.88</td><td>0.76</td><td>0.77</td><td>0.87</td></tr>
+<tr><td>PixNerd-XXL/16<sup class="cit"><a href="#ref-10">10</a></sup></td><td>1.2B</td><td>512</td><td>0.97</td><td>0.86</td><td>0.44</td><td>0.83</td><td>0.71</td><td>0.53</td><td>0.73</td></tr>
+<tr><td>PixelDiT<sup class="cit"><a href="#ref-12">12</a></sup></td><td>1.3B</td><td>512</td><td>1.00</td><td>0.94</td><td>0.70</td><td>0.90</td><td>0.53</td><td>0.65</td><td>0.78</td></tr>
+<tr><td>PixelGen-XXL/16<sup class="cit"><a href="#ref-19">19</a></sup></td><td>1.1B</td><td>512</td><td>0.99</td><td>0.88</td><td>0.59</td><td>0.90</td><td>0.70</td><td>0.70</td><td>0.79</td></tr>
+<tr><td>DeCo-XXL/16<sup class="cit"><a href="#ref-11">11</a></sup></td><td>1.1B</td><td>512</td><td>1.00</td><td>0.92</td><td>0.72</td><td>0.91</td><td>0.80</td><td>0.79</td><td>0.86</td></tr>
+<tr><td>RG-T2I-L/16<sup class="cit"><a href="#ref-28">28</a></sup></td><td>0.9B</td><td>512</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td>0.89</td></tr>
+<tr><td>MiniT2I-L/16<sup class="cit"><a href="#ref-29">29</a></sup></td><td>0.9B</td><td>512</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td>0.88</td></tr>
+<tr><td>PixelFlow-XL/4<sup class="cit"><a href="#ref-30">30</a></sup></td><td>0.9B</td><td>512</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td>0.60</td></tr>
+<tr><td>Iris<sup class="cit"><a href="#ref-31">31</a></sup></td><td>3B</td><td>1024</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td>0.80</td></tr>
+<tr><td>Tuna-2<sup class="cit"><a href="#ref-32">32</a></sup></td><td>7B</td><td>1024</td><td>0.99</td><td>0.96</td><td>0.80</td><td>0.91</td><td>0.84</td><td>0.76</td><td>0.87</td></tr>
+<tr class="ours"><td>Detour</td><td>3.3B</td><td>512</td><td>1.00</td><td>0.96</td><td>0.83</td><td>0.93</td><td>0.86</td><td>0.81</td><td>0.90</td></tr>
+<tr class="ours"><td>Detour</td><td>3.3B</td><td>1024</td><td>0.98</td><td>0.98</td><td>0.78</td><td>0.89</td><td>0.83</td><td>0.82</td><td>0.88</td></tr>
+</tbody></table></div><h3>DPG-Bench</h3><div class="scroll"><table class="dt">
 <thead>
-<tr>
-<th>Encoder</th>
-<th>Adaptation</th>
-<th><em>C</em></th>
-<th>State</th>
-<th>
-<em>R</em><sup>2</sup>
-</th>
-<th>FID-50k</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>DINOv2-B</td>
-<td><span class="u">–</span></td>
-<td>768</td>
-<td>3</td>
-<td><span class="u">–</span></td>
-<td>16.85</td>
-</tr>
-<tr class="ours">
-<td>DINOv2-L</td>
-<td>project</td>
-<td>768</td>
-<td>3</td>
-<td>0.682</td>
-<td>15.01</td>
-</tr>
-<tr>
-<td>DINOv2-L</td>
-<td>pad</td>
-<td>1024</td>
-<td>4</td>
-<td><span class="u">–</span></td>
-<td>17.39</td>
-</tr>
+<tr><th>Method</th><th>Params</th><th>Res</th><th>Global</th><th>Entity</th><th>Attribute</th><th>Relation</th><th>Other</th><th>Overall</th></tr>
+</thead><tbody>
+<tr class="latent"><td>SD3-Medium<sup class="cit"><a href="#ref-22">22</a></sup></td><td>2B</td><td>1024</td><td>87.9</td><td>91.0</td><td>88.8</td><td>80.7</td><td>88.7</td><td>84.1</td></tr>
+<tr class="latent"><td>FLUX.1-dev<sup class="cit"><a href="#ref-23">23</a></sup></td><td>12B</td><td>1024</td><td>74.4</td><td>90.0</td><td>89.0</td><td>90.9</td><td>88.3</td><td>83.8</td></tr>
+<tr class="latent"><td>SANA-1.6B<sup class="cit"><a href="#ref-24">24</a></sup></td><td>1.6B</td><td>1024</td><td>86.0</td><td>91.5</td><td>88.9</td><td>91.9</td><td>90.7</td><td>84.8</td></tr>
+<tr class="latent"><td>Lumina-Image 2.0<sup class="cit"><a href="#ref-25">25</a></sup></td><td>2.6B</td><td>1024</td><td><span class="u">&ndash;</span></td><td>92.0</td><td>90.2</td><td>94.9</td><td><span class="u">&ndash;</span></td><td>87.2</td></tr>
+<tr class="latent"><td>Z-Image-Turbo<sup class="cit"><a href="#ref-26">26</a></sup></td><td>6B</td><td>1024</td><td>91.3</td><td>89.6</td><td>90.1</td><td>92.2</td><td>88.7</td><td>84.9</td></tr>
+<tr class="latent"><td>Qwen-Image<sup class="cit"><a href="#ref-27">27</a></sup></td><td>20B</td><td>1024</td><td>91.3</td><td>91.6</td><td>92.0</td><td>94.3</td><td>92.7</td><td>88.3</td></tr>
+<tr><td>PixNerd-XXL/16<sup class="cit"><a href="#ref-10">10</a></sup></td><td>1.2B</td><td>512</td><td>80.5</td><td>87.9</td><td>87.2</td><td>91.3</td><td>72.8</td><td>80.9</td></tr>
+<tr><td>PixelDiT<sup class="cit"><a href="#ref-12">12</a></sup></td><td>1.3B</td><td>512</td><td>88.0</td><td>90.9</td><td>87.6</td><td>89.8</td><td>88.5</td><td>83.7</td></tr>
+<tr><td>PixelGen-XXL/16<sup class="cit"><a href="#ref-19">19</a></sup></td><td>1.1B</td><td>512</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>DeCo-XXL/16<sup class="cit"><a href="#ref-11">11</a></sup></td><td>1.1B</td><td>512</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td>81.4</td></tr>
+<tr><td>RG-T2I-L/16<sup class="cit"><a href="#ref-28">28</a></sup></td><td>0.9B</td><td>512</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td>87.1</td></tr>
+<tr><td>MiniT2I-L/16<sup class="cit"><a href="#ref-29">29</a></sup></td><td>0.9B</td><td>512</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td>85.9</td></tr>
+<tr><td>PixelFlow-XL/4<sup class="cit"><a href="#ref-30">30</a></sup></td><td>0.9B</td><td>512</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td>77.9</td></tr>
+<tr><td>Iris<sup class="cit"><a href="#ref-31">31</a></sup></td><td>3B</td><td>1024</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td><td>86.5</td></tr>
+<tr><td>Tuna-2<sup class="cit"><a href="#ref-32">32</a></sup></td><td>7B</td><td>1024</td><td>89.5</td><td>91.4</td><td>92.1</td><td>91.9</td><td>88.8</td><td>86.5</td></tr>
+<tr class="ours"><td>Detour</td><td>3.3B</td><td>512</td><td>85.3</td><td>92.5</td><td>90.7</td><td>94.9</td><td>85.7</td><td>87.8</td></tr>
+<tr class="ours"><td>Detour</td><td>3.3B</td><td>1024</td><td>85.3</td><td>92.3</td><td>90.4</td><td>94.9</td><td>85.9</td><td>87.4</td></tr>
+</tbody></table></div><p class="cap">No prompt rewriting. Both Detour rows are the same checkpoint at two resolutions. Grey rows are latent-space models. Baselines come from the original papers or from Tuna-2, SANA, Janus-Pro and Qwen-Image.</p><figure class="fig"><button type="button" class="tile" data-image="/assets/img/detour/full/t2i_convergence.jpg" aria-label="Enlarge figure"><img src="/assets/img/detour/t2i_convergence.jpg" alt="Detour and pixel flow with the same 562M network. Detour reaches the same GenEval scores in about 1.5 times fewer iterations." loading="lazy"></button><figcaption>Detour and pixel flow with the same 562M network. Detour reaches the same GenEval scores in about 1.5 times fewer iterations.</figcaption></figure><figure class="fig"><button type="button" class="tile" data-image="/assets/img/detour/full/t2i_text_render.jpg" aria-label="Enlarge figure"><img src="/assets/img/detour/t2i_text_render.jpg" alt="Rendered text and different styles from the 3.3B model." loading="lazy"></button><figcaption>Rendered text and different styles from the 3.3B model.</figcaption></figure><figure class="fig"><button type="button" class="tile" data-image="/assets/img/detour/full/t2i_arch.jpg" aria-label="Enlarge figure"><img src="/assets/img/detour/t2i_arch.jpg" alt="The networks used for the training comparison (a) and for the 3.3B model (b)." loading="lazy"></button><figcaption>The networks used for the training comparison (a) and for the 3.3B model (b).</figcaption></figure></div></details><details><summary><span>Choice of vision encoder</span><small>DINOv2, MAE and LeJEPA</small></summary><div class="body"><p>DINOv2-L has 1,024 channels, more than a patch can hold. Projecting them down to 768 works better than adding a fourth image channel (FID-50k 15.01 against 17.39).</p><p>The encoder itself matters more. Replacing DINOv2-B with MAE or LeJEPA costs about 6 points of FID-50k. MAE features are the easiest to turn back into pixels (<i>R</i>² = 0.916), yet MAE is far behind DINOv2, so easy reconstruction does not mean better generation.</p><div class="scroll"><table class="dt">
+<thead>
+<tr><th>Encoder</th><th>Adaptation</th><th><em>C</em></th><th>State</th><th><em>R</em><sup>2</sup></th><th>FID-50k</th></tr>
+</thead><tbody>
+<tr><td>DINOv2-B</td><td><span class="u">&ndash;</span></td><td>768</td><td>3</td><td><span class="u">&ndash;</span></td><td>16.85</td></tr>
+<tr class="ours"><td>DINOv2-L</td><td>project</td><td>768</td><td>3</td><td>0.682</td><td>15.01</td></tr>
+<tr><td>DINOv2-L</td><td>pad</td><td>1024</td><td>4</td><td><span class="u">&ndash;</span></td><td>17.39</td></tr>
 <tr class="sec"><td colspan="6">Other encoders, same 768-channel interface</td></tr>
-<tr>
-<td>MAE<sup class="cit"><a href="#ref-33">33</a></sup>
-</td>
-<td><span class="u">–</span></td>
-<td>768</td>
-<td>3</td>
-<td>0.916</td>
-<td>22.77</td>
-</tr>
-<tr>
-<td>LeJEPA<sup class="cit"><a href="#ref-34">34</a></sup>
-</td>
-<td><span class="u">–</span></td>
-<td>768</td>
-<td>3</td>
-<td>0.793</td>
-<td>23.05</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p class="dt-cap"><em>R</em><sup>2</sup> is linear patch reconstruction from the code token, estimated from 1.03M tokens.</p>
-</div>
-
-<p><strong>Projecting beats padding.</strong> DINOv2-L has 1024 channels, which pixel shuffle turns into a four-channel
-state — and the fourth channel has no clean image behind it, only code. Projecting down to 768 instead
-keeps the three-channel state and the unmodified pixel-space architecture, and wins by 2.4 FID-50k
-(15.01 against 17.39) while retaining 94.7% of the feature variance. The projection is PCA followed by
-a fixed orthogonal rotation, which balances the channel variances so that pixel shuffle spreads them
-evenly across the three RGB planes rather than concentrating them in one. Keeping the state shaped like
-an image matters more than keeping every direction of the feature.</p>
-
-<p><strong>The encoder is not interchangeable.</strong> Swapping DINOv2 for MAE or LeJEPA at the same 768 channels and
-the same architecture costs about 8 FID-50k, and both alternatives converge more slowly throughout
-training (figure, right — they are still at 26.0 FID-10k at epoch 80, where DINOv2 is at 18.1).</p>
-
-<p>The obvious explanation does not survive. <em>Pixel predictability</em> — how well a linear ridge regressor
-reconstructs a patch from its code — is <strong>highest for MAE</strong> (\(R^2\) 0.916, against 0.682 for projected
-DINOv2-L), and MAE generates worst. Easier reconstruction does not mean easier generation. What
-separates the encoders is the semantic structure of the representation itself, which is the thing the
-detour path actually travels along.</p>
-
-<h2 id="code-feedback">Code feedback</h2>
-
-<p>The sampler already predicts a code at every step, and then throws it away. Feeding it back — in the
-manner of self-conditioning<sup class="cit"><a href="#ref-35">35</a></sup> — costs almost nothing and is the single largest unguided gain we found.</p>
-
-<p>A zero-initialised linear layer projects the previous step’s predicted code to the trunk width and adds
-it to the input patch tokens; the first step gets zeros. Training needs a gradient-free first pass to
-produce the feedback for half of each batch, about <strong>25% more training time</strong>. Sampling needs <strong>no
-extra network evaluations</strong> at all, since the previous prediction is already in hand. Under CFG the
-conditional and unconditional branches keep separate feedback codes.</p>
-
-<figure class="detour-fig">
-  <img src="/assets/img/detour/feedback_arch.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/full/feedback_arch.jpg" alt="Code feedback architecture">
-  <figcaption>(a) The previous code prediction is projected into the trunk input. (b) Training uses a gradient-free first pass to provide feedback for half the batch. (c) Sampling reuses the previous prediction with no extra evaluations.</figcaption>
-</figure>
-
-<div class="dt-wrap">
-<div class="dt-scroll">
-<table class="dt">
+<tr><td>MAE<sup class="cit"><a href="#ref-33">33</a></sup></td><td><span class="u">&ndash;</span></td><td>768</td><td>3</td><td>0.916</td><td>22.77</td></tr>
+<tr><td>LeJEPA<sup class="cit"><a href="#ref-34">34</a></sup></td><td><span class="u">&ndash;</span></td><td>768</td><td>3</td><td>0.793</td><td>23.05</td></tr>
+</tbody></table></div><p class="cap">JiT-B/16, 80 epochs, no guidance. <i>R</i>² measures how well a linear model reconstructs a patch from its feature.</p><figure class="fig"><button type="button" class="tile" data-image="/assets/img/detour/full/codedim.jpg" aria-label="Enlarge figure"><img src="/assets/img/detour/codedim.jpg" alt="FID-10k during training. Left: two ways to use DINOv2-L. Right: three encoders with 768 channels." loading="lazy"></button><figcaption>FID-10k during training. Left: two ways to use DINOv2-L. Right: three encoders with 768 channels.</figcaption></figure></div></details><details><summary><span>Code feedback</span><small>An optional addition that speeds up training further</small></summary><div class="body"><p>The network predicts the image features at every sampling step. Feeding the previous prediction back as an input, as in self-conditioning<sup class="cit"><a href="#ref-35">35</a></sup>, needs no extra network evaluations when sampling and adds about 25% to training time.</p><p>On the base model it lowers FID-10k from 18.4 to 7.98 at 80 epochs. On the XL model, 40 epochs with feedback (6.40) are better than 200 epochs without it (6.86).</p><div class="scroll"><table class="dt">
 <thead>
-<tr>
-<th>Model (JiT-B)</th>
-<th>20 ep.</th>
-<th>40 ep.</th>
-<th>60 ep.</th>
-<th>80 ep.</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Pixel flow + feedback</td>
-<td>47.9</td>
-<td>24.7</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
-<tr>
-<td>Detour + feedback, last-layer code</td>
-<td>21.6</td>
-<td>13.2</td>
-<td><span class="u">–</span></td>
-<td><span class="u">–</span></td>
-</tr>
+<tr><th>Model (JiT-B)</th><th>20 ep.</th><th>40 ep.</th><th>60 ep.</th><th>80 ep.</th></tr>
+</thead><tbody>
+<tr><td>Pixel flow + feedback</td><td>47.9</td><td>24.7</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
+<tr><td>Detour + feedback, last-layer code</td><td>21.6</td><td>13.2</td><td><span class="u">&ndash;</span></td><td><span class="u">&ndash;</span></td></tr>
 <tr class="sec"><td colspan="5">Multi-layer code</td></tr>
-<tr>
-<td>Detour</td>
-<td>38.2</td>
-<td>24.6</td>
-<td>20.5</td>
-<td>18.4</td>
-</tr>
-<tr class="ours">
-<td>Detour + feedback</td>
-<td>18.6</td>
-<td>11.2</td>
-<td>9.1</td>
-<td>7.98</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p class="dt-cap">Unguided FID-10k, Heun 50 on the power-2 grid.</p>
-</div>
-
-<p>At base scale feedback <strong>halves FID-10k</strong> — 38.2 to 18.6 at 20 epochs, 18.4 to 7.98 at 80. It helps
-plain pixel flow too, but the detour path still wins under the same mechanism (21.6 against 47.9 at
-20 epochs), so the gain is not simply self-conditioning wearing a different hat.</p>
-
-<figure class="detour-fig">
-  <img src="/assets/img/detour/feedback_conv.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/full/feedback_conv.jpg" alt="Code feedback accelerates unguided convergence">
-  <figcaption>Unguided FID-10k during training, at both model sizes.</figcaption>
-</figure>
-
-<p>It scales. At XL, feedback roughly halves FID-10k at epoch 20 (16.5 → 8.36), and by <strong>epoch 40 it has
-already passed the 200-epoch model without feedback</strong> (6.40 against 6.86). Unguided FID-50k at epoch 80
-goes from 5.34 to 3.18.</p>
-
-<h2 id="architecture-briefly">Architecture, briefly</h2>
-
-<p>A 32-pixel encoder lays out the image and passes its tokens to a 16-pixel decoder that predicts
-image and code together. The loss is a single velocity objective against targets \(x\) and \(c(x)\),
-with DINOv2 frozen throughout — it is used to define the path, never trained.</p>
-
-<figure class="detour-fig">
-  <img src="/assets/img/detour/t2i_arch.jpg" data-zoomable="" data-zoom-src="/assets/img/detour/full/t2i_arch.jpg" alt="Text-to-image architectures">
-</figure>
-
-<h2 id="feedback">Feedback</h2>
-
-<div class="detour-feedback">
-  <p>Questions, corrections and requests for a particular ablation are all welcome — especially if a number
-here does not match what you measure. The paper, the code and the checkpoints are all coming shortly;
-if you want to be pointed at them when they land, or you think something above is wrong, write to me
-at the address in the site footer.</p>
-</div>
-
-<h2 id="references">References</h2>
-
-<ol class="dt-refs">
-<li id="ref-1">Oquab et al. <em>Dinov2: Learning robust visual features without supervision</em>. arXiv preprint, 2023. <a href="https://arxiv.org/abs/2304.07193" rel="external nofollow noopener" target="_blank">arXiv:2304.07193</a>
-</li>
-<li id="ref-2">Ho and Salimans. <em>Classifier-free diffusion guidance</em>. arXiv preprint, 2022. <a href="https://arxiv.org/abs/2207.12598" rel="external nofollow noopener" target="_blank">arXiv:2207.12598</a>
-</li>
+<tr><td>Detour</td><td>38.2</td><td>24.6</td><td>20.5</td><td>18.4</td></tr>
+<tr class="ours"><td>Detour + feedback</td><td>18.6</td><td>11.2</td><td>9.1</td><td>7.98</td></tr>
+</tbody></table></div><p class="cap">FID-10k, no guidance.</p><figure class="fig"><button type="button" class="tile" data-image="/assets/img/detour/full/feedback_arch.jpg" aria-label="Enlarge figure"><img src="/assets/img/detour/feedback_arch.jpg" alt="(a) The previous feature prediction is added to the input. (b) Half of each training batch uses an extra pass without gradients. (c) Sampling reuses the previous prediction." loading="lazy"></button><figcaption>(a) The previous feature prediction is added to the input. (b) Half of each training batch uses an extra pass without gradients. (c) Sampling reuses the previous prediction.</figcaption></figure><figure class="fig"><button type="button" class="tile" data-image="/assets/img/detour/full/feedback_conv.jpg" aria-label="Enlarge figure"><img src="/assets/img/detour/feedback_conv.jpg" alt="FID-10k during training for two model sizes." loading="lazy"></button><figcaption>FID-10k during training for two model sizes.</figcaption></figure></div></details><details><summary><span>More images</span><small>54 further text-to-image samples</small></summary><div class="body"><div class="masonry"><img src="/assets/img/detour/appendix/a01.jpg" data-image="/assets/img/detour/appendix/full/a01.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 1" loading="lazy"><img src="/assets/img/detour/appendix/a02.jpg" data-image="/assets/img/detour/appendix/full/a02.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 2" loading="lazy"><img src="/assets/img/detour/appendix/a03.jpg" data-image="/assets/img/detour/appendix/full/a03.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 3" loading="lazy"><img src="/assets/img/detour/appendix/a04.jpg" data-image="/assets/img/detour/appendix/full/a04.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 4" loading="lazy"><img src="/assets/img/detour/appendix/a05.jpg" data-image="/assets/img/detour/appendix/full/a05.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 5" loading="lazy"><img src="/assets/img/detour/appendix/a06.jpg" data-image="/assets/img/detour/appendix/full/a06.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 6" loading="lazy"><img src="/assets/img/detour/appendix/a07.jpg" data-image="/assets/img/detour/appendix/full/a07.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 7" loading="lazy"><img src="/assets/img/detour/appendix/a08.jpg" data-image="/assets/img/detour/appendix/full/a08.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 8" loading="lazy"><img src="/assets/img/detour/appendix/a09.jpg" data-image="/assets/img/detour/appendix/full/a09.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 9" loading="lazy"><img src="/assets/img/detour/appendix/a10.jpg" data-image="/assets/img/detour/appendix/full/a10.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 10" loading="lazy"><img src="/assets/img/detour/appendix/a11.jpg" data-image="/assets/img/detour/appendix/full/a11.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 11" loading="lazy"><img src="/assets/img/detour/appendix/a12.jpg" data-image="/assets/img/detour/appendix/full/a12.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 12" loading="lazy"><img src="/assets/img/detour/appendix/a13.jpg" data-image="/assets/img/detour/appendix/full/a13.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 13" loading="lazy"><img src="/assets/img/detour/appendix/a14.jpg" data-image="/assets/img/detour/appendix/full/a14.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 14" loading="lazy"><img src="/assets/img/detour/appendix/a15.jpg" data-image="/assets/img/detour/appendix/full/a15.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 15" loading="lazy"><img src="/assets/img/detour/appendix/a16.jpg" data-image="/assets/img/detour/appendix/full/a16.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 16" loading="lazy"><img src="/assets/img/detour/appendix/a17.jpg" data-image="/assets/img/detour/appendix/full/a17.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 17" loading="lazy"><img src="/assets/img/detour/appendix/a18.jpg" data-image="/assets/img/detour/appendix/full/a18.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 18" loading="lazy"><img src="/assets/img/detour/appendix/a19.jpg" data-image="/assets/img/detour/appendix/full/a19.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 19" loading="lazy"><img src="/assets/img/detour/appendix/a20.jpg" data-image="/assets/img/detour/appendix/full/a20.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 20" loading="lazy"><img src="/assets/img/detour/appendix/a21.jpg" data-image="/assets/img/detour/appendix/full/a21.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 21" loading="lazy"><img src="/assets/img/detour/appendix/a22.jpg" data-image="/assets/img/detour/appendix/full/a22.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 22" loading="lazy"><img src="/assets/img/detour/appendix/a23.jpg" data-image="/assets/img/detour/appendix/full/a23.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 23" loading="lazy"><img src="/assets/img/detour/appendix/a24.jpg" data-image="/assets/img/detour/appendix/full/a24.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 24" loading="lazy"><img src="/assets/img/detour/appendix/a25.jpg" data-image="/assets/img/detour/appendix/full/a25.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 25" loading="lazy"><img src="/assets/img/detour/appendix/a26.jpg" data-image="/assets/img/detour/appendix/full/a26.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 26" loading="lazy"><img src="/assets/img/detour/appendix/a27.jpg" data-image="/assets/img/detour/appendix/full/a27.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 27" loading="lazy"><img src="/assets/img/detour/appendix/a28.jpg" data-image="/assets/img/detour/appendix/full/a28.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 28" loading="lazy"><img src="/assets/img/detour/appendix/a29.jpg" data-image="/assets/img/detour/appendix/full/a29.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 29" loading="lazy"><img src="/assets/img/detour/appendix/a30.jpg" data-image="/assets/img/detour/appendix/full/a30.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 30" loading="lazy"><img src="/assets/img/detour/appendix/a31.jpg" data-image="/assets/img/detour/appendix/full/a31.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 31" loading="lazy"><img src="/assets/img/detour/appendix/a32.jpg" data-image="/assets/img/detour/appendix/full/a32.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 32" loading="lazy"><img src="/assets/img/detour/appendix/a33.jpg" data-image="/assets/img/detour/appendix/full/a33.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 33" loading="lazy"><img src="/assets/img/detour/appendix/a34.jpg" data-image="/assets/img/detour/appendix/full/a34.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 34" loading="lazy"><img src="/assets/img/detour/appendix/a35.jpg" data-image="/assets/img/detour/appendix/full/a35.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 35" loading="lazy"><img src="/assets/img/detour/appendix/a36.jpg" data-image="/assets/img/detour/appendix/full/a36.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 36" loading="lazy"><img src="/assets/img/detour/appendix/a37.jpg" data-image="/assets/img/detour/appendix/full/a37.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 37" loading="lazy"><img src="/assets/img/detour/appendix/a38.jpg" data-image="/assets/img/detour/appendix/full/a38.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 38" loading="lazy"><img src="/assets/img/detour/appendix/a39.jpg" data-image="/assets/img/detour/appendix/full/a39.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 39" loading="lazy"><img src="/assets/img/detour/appendix/a40.jpg" data-image="/assets/img/detour/appendix/full/a40.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 40" loading="lazy"><img src="/assets/img/detour/appendix/a41.jpg" data-image="/assets/img/detour/appendix/full/a41.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 41" loading="lazy"><img src="/assets/img/detour/appendix/a42.jpg" data-image="/assets/img/detour/appendix/full/a42.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 42" loading="lazy"><img src="/assets/img/detour/appendix/a43.jpg" data-image="/assets/img/detour/appendix/full/a43.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 43" loading="lazy"><img src="/assets/img/detour/appendix/a44.jpg" data-image="/assets/img/detour/appendix/full/a44.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 44" loading="lazy"><img src="/assets/img/detour/appendix/a45.jpg" data-image="/assets/img/detour/appendix/full/a45.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 45" loading="lazy"><img src="/assets/img/detour/appendix/a46.jpg" data-image="/assets/img/detour/appendix/full/a46.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 46" loading="lazy"><img src="/assets/img/detour/appendix/a47.jpg" data-image="/assets/img/detour/appendix/full/a47.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 47" loading="lazy"><img src="/assets/img/detour/appendix/a48.jpg" data-image="/assets/img/detour/appendix/full/a48.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 48" loading="lazy"><img src="/assets/img/detour/appendix/a49.jpg" data-image="/assets/img/detour/appendix/full/a49.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 49" loading="lazy"><img src="/assets/img/detour/appendix/a50.jpg" data-image="/assets/img/detour/appendix/full/a50.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 50" loading="lazy"><img src="/assets/img/detour/appendix/a51.jpg" data-image="/assets/img/detour/appendix/full/a51.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 51" loading="lazy"><img src="/assets/img/detour/appendix/a52.jpg" data-image="/assets/img/detour/appendix/full/a52.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample 52" loading="lazy"><img src="/assets/img/detour/gallery/s01.jpg" data-image="/assets/img/detour/gallery/full/s01.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample" loading="lazy"><img src="/assets/img/detour/gallery/s08.jpg" data-image="/assets/img/detour/gallery/full/s08.jpg" class="tile" tabindex="0" role="button" alt="Text-to-image sample" loading="lazy"></div></div></details><details id="refs"><summary><span>References</span><small>36 papers</small></summary><div class="body"><ol class="refs">
+<li id="ref-1">Oquab et al. <em>Dinov2: Learning robust visual features without supervision</em>. arXiv preprint, 2023. <a href="https://arxiv.org/abs/2304.07193">arXiv:2304.07193</a></li>
+<li id="ref-2">Ho and Salimans. <em>Classifier-free diffusion guidance</em>. arXiv preprint, 2022. <a href="https://arxiv.org/abs/2207.12598">arXiv:2207.12598</a></li>
 <li id="ref-3">Karras et al. <em>Guiding a diffusion model with a bad version of itself</em>. Advances in Neural Information Processing Systems, 2024.</li>
 <li id="ref-4">Peebles and Xie. <em>Scalable diffusion models with transformers</em>. 2023 IEEE/CVF International Conference on Computer Vision (ICCV), 2023.</li>
-<li id="ref-5">Yu et al. <em>Representation alignment for generation: Training diffusion transformers is easier than you think</em>. arXiv preprint, 2024. <a href="https://arxiv.org/abs/2410.06940" rel="external nofollow noopener" target="_blank">arXiv:2410.06940</a>
-</li>
+<li id="ref-5">Yu et al. <em>Representation alignment for generation: Training diffusion transformers is easier than you think</em>. arXiv preprint, 2024. <a href="https://arxiv.org/abs/2410.06940">arXiv:2410.06940</a></li>
 <li id="ref-6">Yao et al. <em>Reconstruction vs. generation: Taming optimization dilemma in latent diffusion models</em>. 2025 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), 2025.</li>
 <li id="ref-7">Zheng et al. <em>Diffusion transformers with representation autoencoders</em>. International Conference on Learning Representations, 2026.</li>
 <li id="ref-8">Dhariwal and Nichol. <em>Diffusion models beat gans on image synthesis</em>. Advances in neural information processing systems, 2021.</li>
@@ -2073,184 +304,70 @@ at the address in the site footer.</p>
 <li id="ref-12">Yu et al. <em>Pixeldit: Pixel diffusion transformers for image generation</em>. Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, 2026.</li>
 <li id="ref-13">Li and He. <em>Back to basics: Let denoising generative models denoise</em>. Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, 2026.</li>
 <li id="ref-14">Shin et al. <em>Representation alignment for just image transformers is not easier than you think</em>. European Conference on Computer Vision, 2026.</li>
-<li id="ref-15">Yu et al. <em>PixelDiT2: Representation-Grounded Pixel Diffusion Transformers</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2609.24919" rel="external nofollow noopener" target="_blank">arXiv:2609.24919</a>
-</li>
-<li id="ref-16">You et al. <em>Advanced Pixel Diffusion Model with Guided Sparse Global Refinement</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2609.00798" rel="external nofollow noopener" target="_blank">arXiv:2609.00798</a>
-</li>
-<li id="ref-17">Baade et al. <em>Latent forcing: Reordering the diffusion trajectory for pixel-space image generation</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2602.11401" rel="external nofollow noopener" target="_blank">arXiv:2602.11401</a>
-</li>
-<li id="ref-18">Ghosh et al. <em>Dino Forcing Flow Models: Do not denoise what you can predict</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2610.11751" rel="external nofollow noopener" target="_blank">arXiv:2610.11751</a>
-</li>
-<li id="ref-19">Ma et al. <em>PixelGen: Improving pixel diffusion with perceptual supervision</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2602.02493" rel="external nofollow noopener" target="_blank">arXiv:2602.02493</a>
-</li>
+<li id="ref-15">Yu et al. <em>PixelDiT2: Representation-Grounded Pixel Diffusion Transformers</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2609.24919">arXiv:2609.24919</a></li>
+<li id="ref-16">Lei et al. <em>Advancing end-to-end pixel space generative modeling via self-supervised pre-training</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2510.12586">arXiv:2510.12586</a></li>
+<li id="ref-17">Baade et al. <em>Latent forcing: Reordering the diffusion trajectory for pixel-space image generation</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2602.11401">arXiv:2602.11401</a></li>
+<li id="ref-18">Ghosh et al. <em>Dino Forcing Flow Models: Do not denoise what you can predict</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2610.11751">arXiv:2610.11751</a></li>
+<li id="ref-19">Ma et al. <em>PixelGen: Improving pixel diffusion with perceptual supervision</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2602.02493">arXiv:2602.02493</a></li>
 <li id="ref-20">Karras et al. <em>Analyzing and improving the training dynamics of diffusion models</em>. 2024 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), 2024.</li>
-<li id="ref-21">Pavasovic et al. <em>WaiT for the Signal: Simple Frequency-Aware Flow-Matching</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2607.28760" rel="external nofollow noopener" target="_blank">arXiv:2607.28760</a>
-</li>
+<li id="ref-21">Pavasovic et al. <em>WaiT for the Signal: Simple Frequency-Aware Flow-Matching</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2607.28760">arXiv:2607.28760</a></li>
 <li id="ref-22">Esser et al. <em>Scaling rectified flow transformers for high-resolution image synthesis</em>. Forty-first international conference on machine learning, 2024.</li>
-<li id="ref-23">Labs et al. <em>FLUX.1 Kontext: Flow Matching for In-Context Image Generation and Editing in Latent Space</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2506.15742" rel="external nofollow noopener" target="_blank">arXiv:2506.15742</a>
-</li>
-<li id="ref-24">Xie et al. <em>Sana: Efficient high-resolution image synthesis with linear diffusion transformer, 2024</em>. URL https://arxiv. org/abs/2410.10629, .</li>
+<li id="ref-23">Labs et al. <em>FLUX.1 Kontext: Flow Matching for In-Context Image Generation and Editing in Latent Space</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2506.15742">arXiv:2506.15742</a></li>
+<li id="ref-24">Xie et al. <em>Sana: Efficient high-resolution image synthesis with linear diffusion transformer</em>. arXiv preprint, 2024. <a href="https://arxiv.org/abs/2410.10629">arXiv:2410.10629</a></li>
 <li id="ref-25">Qin et al. <em>Lumina-image 2.0: A unified and efficient image generative framework</em>. 2025 IEEE/CVF International Conference on Computer Vision (ICCV), 2025.</li>
-<li id="ref-26">Cai et al. <em>Z-image: An efficient image generation foundation model with single-stream diffusion transformer</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2511.22699" rel="external nofollow noopener" target="_blank">arXiv:2511.22699</a>
-</li>
-<li id="ref-27">Wu et al. <em>Qwen-image technical report</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2508.02324" rel="external nofollow noopener" target="_blank">arXiv:2508.02324</a>
-</li>
-<li id="ref-28">Pan et al. <em>Learning Representations to Guide Pixel Diffusion Transformers</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2610.12978" rel="external nofollow noopener" target="_blank">arXiv:2610.12978</a>
-</li>
-<li id="ref-29">Wang et al. <em>MiniT2I: A minimalist baseline for text-to-image generation</em>. 2026. <a href="https://peppaking8.github.io/#/post/minit2i" rel="external nofollow noopener" target="_blank">peppaking8.github.io</a>
-</li>
-<li id="ref-30">Chen et al. <em>Pixelflow: Pixel-space generative models with flow</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2504.07963" rel="external nofollow noopener" target="_blank">arXiv:2504.07963</a>
-</li>
-<li id="ref-31">Cai and Garabito. <em>Iris-3B: Going Beyond the Latent with Pixel-Space Diffusion Training, Conversion and Fine-Tuning</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2610.09450" rel="external nofollow noopener" target="_blank">arXiv:2610.09450</a>
-</li>
-<li id="ref-32">Liu et al. <em>Tuna-2: Pixel embeddings beat vision encoders for multimodal understanding and generation</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2604.24763" rel="external nofollow noopener" target="_blank">arXiv:2604.24763</a>
-</li>
+<li id="ref-26">Cai et al. <em>Z-image: An efficient image generation foundation model with single-stream diffusion transformer</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2511.22699">arXiv:2511.22699</a></li>
+<li id="ref-27">Wu et al. <em>Qwen-image technical report</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2508.02324">arXiv:2508.02324</a></li>
+<li id="ref-28">Pan et al. <em>Learning Representations to Guide Pixel Diffusion Transformers</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2610.12978">arXiv:2610.12978</a></li>
+<li id="ref-29">Wang et al. <em>MiniT2I: A minimalist baseline for text-to-image generation</em>. 2026. <a href="https://peppaking8.github.io/#/post/minit2i">peppaking8.github.io</a></li>
+<li id="ref-30">Chen et al. <em>Pixelflow: Pixel-space generative models with flow</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2504.07963">arXiv:2504.07963</a></li>
+<li id="ref-31">Cai and Garabito. <em>Iris-3B: Going Beyond the Latent with Pixel-Space Diffusion Training, Conversion and Fine-Tuning</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2610.09450">arXiv:2610.09450</a></li>
+<li id="ref-32">Liu et al. <em>Tuna-2: Pixel embeddings beat vision encoders for multimodal understanding and generation</em>. arXiv preprint, 2026. <a href="https://arxiv.org/abs/2604.24763">arXiv:2604.24763</a></li>
 <li id="ref-33">He et al. <em>Masked autoencoders are scalable vision learners</em>. 2022 IEEE/CVF conference on computer vision and pattern recognition (CVPR), 2022.</li>
-<li id="ref-34">Balestriero and LeCun. <em>Lejepa: Provable and scalable self-supervised learning without the heuristics</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2511.08544" rel="external nofollow noopener" target="_blank">arXiv:2511.08544</a>
-</li>
-<li id="ref-35">Chen et al. <em>Analog Bits: Generating Discrete Data using Diffusion Models with Self-Conditioning</em>. arXiv preprint, 2023. <a href="https://arxiv.org/abs/2208.04202" rel="external nofollow noopener" target="_blank">arXiv:2208.04202</a>
-</li>
-</ol>
-
-    </div>
-  </article>
-</div>
-
-          </div>
-        </div>
-        
-      
-    </div>
-
-    <!-- Footer -->    <footer class="sticky-bottom mt-5">
-      <div class="container">
-        © Copyright 2026 Quan  Dao. Powered by <a href="https://jekyllrb.com/" target="_blank" rel="external nofollow noopener">Jekyll</a> with <a href="https://github.com/alshedivat/al-folio" rel="external nofollow noopener" target="_blank">al-folio</a> theme. Hosted by <a href="https://pages.github.com/" target="_blank" rel="external nofollow noopener">GitHub Pages</a>.
-Last updated: December 20, 2026.
-      </div>
-    </footer>
-
-    <!-- JavaScripts -->
-    <!-- jQuery -->
-  <script src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js" integrity="sha256-/xUj+3OJU5yExlq6GSYGSHk7tPXikynS7ogEvDej/m4=" crossorigin="anonymous"></script>
-
-    <!-- Bootsrap & MDB scripts -->
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.1/dist/js/bootstrap.bundle.min.js" integrity="sha256-fgLAgv7fyCGopR/gBNq2iW3ZKIdqIcyshnUULC4vex8=" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mdbootstrap@4.20.0/js/mdb.min.js" integrity="sha256-NdbiivsvWt7VYCt6hYNT3h/th9vSTL4EDWeGs5SN3DA=" crossorigin="anonymous"></script>
-
-    <!-- Masonry & imagesLoaded -->
-  <script defer src="https://cdn.jsdelivr.net/npm/masonry-layout@4.2.2/dist/masonry.pkgd.min.js" integrity="sha256-Nn1q/fx0H7SNLZMQ5Hw5JLaTRZp0yILA/FRexe19VdI=" crossorigin="anonymous"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/imagesloaded@4/imagesloaded.pkgd.min.js"></script>
-  <script defer src="/assets/js/masonry.js" type="text/javascript"></script>
-    
-  <!-- Medium Zoom JS -->
-  <script defer src="https://cdn.jsdelivr.net/npm/medium-zoom@1.0.8/dist/medium-zoom.min.js" integrity="sha256-7PhEpEWEW0XXQ0k6kQrPKwuoIomz8R8IYyuU1Qew4P8=" crossorigin="anonymous"></script>
-  <script defer src="/assets/js/zoom.js?v=1797729129"></script>
-  <!-- Sidebar Table of Contents -->
-  <script defer src="https://cdn.rawgit.com/afeld/bootstrap-toc/v1.0.1/dist/bootstrap-toc.min.js"></script>
-
-
-  <!-- Bootstrap Table -->
-  <script defer src="https://unpkg.com/bootstrap-table@1.21.4/dist/bootstrap-table.min.js"></script>
-
-  <!-- Load Common JS -->
-  <script src="/assets/js/no_defer.js"></script>
-  <script defer src="/assets/js/common.js"></script>
-  <script defer src="/assets/js/copy_code.js" type="text/javascript"></script>
-
-    
-  <script async src="https://d1bxh8uas1mnw7.cloudfront.net/assets/embed.js"></script>
-  <script async src="https://badge.dimensions.ai/badge.js"></script>
-
-    <!-- MathJax -->
-  <script type="text/javascript">
-    window.MathJax = {
-      tex: {
-        tags: 'ams'
-      }
-    };
-  </script>
-  <script defer type="text/javascript" id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@3.2.0/es5/tex-mml-chtml.js"></script>
-  <script defer src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
-
-    
-    
-
-<!-- Scrolling Progress Bar -->
-<script type="text/javascript">
-  /*
-   * This JavaScript code has been adapted from the article 
-   * https://css-tricks.com/reading-position-indicator/ authored by Pankaj Parashar, 
-   * published on the website https://css-tricks.com on the 7th of May, 2014.
-   * Couple of changes were made to the original code to make it compatible 
-   * with the `al-foio` theme.
-   */
-  const progressBar = $("#progress");
-  /*
-   * We set up the bar after all elements are done loading.
-   * In some cases, if the images in the page are larger than the intended
-   * size they'll have on the page, they'll be resized via CSS to accomodate
-   * the desired size. This mistake, however, breaks the computations as the
-   * scroll size is computed as soon as the elements finish loading.
-   * To account for this, a minimal delay was introduced before computing the
-   * values.
-   */
-  window.onload = function () {
-    setTimeout(progressBarSetup, 50);
-  };
-  /*
-   * We set up the bar according to the browser.
-   * If the browser supports the progress element we use that.
-   * Otherwise, we resize the bar thru CSS styling
-   */
-  function progressBarSetup() {
-    if ("max" in document.createElement("progress")) {
-      initializeProgressElement();
-      $(document).on("scroll", function() {
-        progressBar.attr({ value: getCurrentScrollPosition() });
-      });
-      $(window).on("resize", initializeProgressElement);
-    } else {
-      resizeProgressBar();
-      $(document).on("scroll", resizeProgressBar);
-      $(window).on("resize", resizeProgressBar);
-    }
-  }
-  /*
-   * The vertical scroll position is the same as the number of pixels that
-   * are hidden from view above the scrollable area. Thus, a value > 0 is
-   * how much the user has scrolled from the top
-   */
-  function getCurrentScrollPosition() {
-    return $(window).scrollTop();
-  }
-
-  function initializeProgressElement() {
-    let navbarHeight = $("#navbar").outerHeight(true);
-    $("body").css({ "padding-top": navbarHeight });
-    $("progress-container").css({ "padding-top": navbarHeight });
-    progressBar.css({ top: navbarHeight });
-    progressBar.attr({
-      max: getDistanceToScroll(),
-      value: getCurrentScrollPosition(),
-    });
-  }
-  /*
-   * The offset between the html document height and the browser viewport
-   * height will be greater than zero if vertical scroll is possible.
-   * This is the distance the user can scroll
-   */
-  function getDistanceToScroll() {
-    return $(document).height() - $(window).height();
-  }
-
-  function resizeProgressBar() {
-    progressBar.css({ width: getWidthPercentage() + "%" });
-  }
-  // The scroll ratio equals the percentage to resize the bar
-  function getWidthPercentage() {
-    return (getCurrentScrollPosition() / getDistanceToScroll()) * 100;
-  }
+<li id="ref-34">Balestriero and LeCun. <em>Lejepa: Provable and scalable self-supervised learning without the heuristics</em>. arXiv preprint, 2025. <a href="https://arxiv.org/abs/2511.08544">arXiv:2511.08544</a></li>
+<li id="ref-35">Chen et al. <em>Analog Bits: Generating Discrete Data using Diffusion Models with Self-Conditioning</em>. arXiv preprint, 2023. <a href="https://arxiv.org/abs/2208.04202">arXiv:2208.04202</a></li>
+<li id="ref-36">Chen et al. <em>DiP: Taming diffusion models in pixel space</em>. Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, 2026.</li></ol></div></details></div>
+</section>
+<section><h2>BibTeX</h2>
+<div class="bib"><button type="button" class="copy">Copy</button><pre id="bib">@article{dao2026detour,
+  title   = {Semantic Detour Flow: Pixel Diffusion that Decides Semantics First},
+  author  = {Dao, Quan and Pham, Tuan and Nguyen, Anh and Vu, Duc and Tran, Quyen
+             and Mandt, Stephan and Metaxas, Dimitris},
+  journal = {arXiv preprint arXiv:2611.38522},
+  year    = {2026}
+}</pre></div></section>
+</main>
+<footer></footer>
+<div class="tip" hidden></div>
+<dialog aria-label="Enlarged image"><button type="button" aria-label="Close">&times;</button><div></div></dialog>
+<script>
+(function(){
+var dlg=document.querySelector('dialog'),slot=dlg.querySelector('div'),all=[],active=null,x0=null,moved=false;
+function each(l,f){[].forEach.call(l,f)}
+function setup(root){
+var pages=root.querySelectorAll('.page'),track=root.querySelector('.track'),label=root.querySelector('.nav p'),o={cur:0,seen:false,ratio:0,root:root};
+o.play=function(){each(pages.length?pages:[root],function(p,i){each(p.querySelectorAll('.tile video'),function(v){if(i===o.cur&&o.seen&&!dlg.open){if(!v.src)v.src=v.getAttribute('data-src');var q=v.play();if(q)q.catch(function(){})}else v.pause()})})};
+o.go=function(n){if(!pages.length)return;o.cur=(n+pages.length)%pages.length;track.style.transform='translateX(-'+o.cur*100+'%)';each(pages,function(p,i){p.classList.toggle('on',i===o.cur)});label.innerHTML='<b>'+(o.cur+1)+' / '+pages.length+'</b>&nbsp;&nbsp;'+(pages[o.cur].getAttribute('data-text')||label.getAttribute('data-text'));o.play()};
+if(pages.length){root.querySelector('.prev').onclick=function(){o.go(o.cur-1)};root.querySelector('.next').onclick=function(){o.go(o.cur+1)};
+root.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;moved=false},{passive:true});
+root.addEventListener('touchend',function(e){if(x0===null)return;var d=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(d)>45){moved=true;o.go(o.cur+(d<0?1:-1));setTimeout(function(){moved=false},400)}});}
+new IntersectionObserver(function(en){var e=en[en.length-1],was=o.seen;o.ratio=e.intersectionRatio;o.seen=e.isIntersecting&&o.ratio>=.15;active=all.filter(function(q){return q.root.classList.contains('carousel')&&q.seen}).sort(function(a,b){return b.ratio-a.ratio})[0]||null;if(was!==o.seen)o.play()},{threshold:[0,.15,.3,.5,.7,.9,1]}).observe(root);
+root.addEventListener('click',function(e){var b=e.target.closest('.tile');if(!b||moved)return;open(b)});
+all.push(o);o.go(0)}
+function open(b){var v=b.getAttribute('data-video'),m;if(v){m=document.createElement('video');m.controls=true;m.autoplay=true;m.loop=true;m.playsInline=true;m.src=v}else{m=document.createElement('img');m.src=b.getAttribute('data-image');var q=b.tagName==='IMG'?b:b.querySelector('img');m.alt=q.alt;if(b.getAttribute('data-native')==='256')m.className='n256';if(b.parentNode.className==='fig')m.className='wide'}slot.appendChild(m);dlg.showModal();playAll()}
+function playAll(){all.forEach(function(o){o.play()})}
+document.addEventListener('keydown',function(e){if(dlg.open||!active||e.target.tagName==='VIDEO')return;if(e.key==='ArrowLeft')active.go(active.cur-1);if(e.key==='ArrowRight')active.go(active.cur+1)});
+dlg.addEventListener('click',function(e){if(e.target===dlg||e.target.tagName==='BUTTON')dlg.close()});
+dlg.addEventListener('close',function(){slot.innerHTML='';playAll()});
+var iv=document.querySelector('.intro video'),ib=document.querySelector('.intro button');ib.onclick=function(){ib.hidden=true;iv.controls=true;iv.play()};iv.addEventListener('ended',function(){iv.controls=false;ib.hidden=false});
+document.querySelector('.copy').onclick=function(){var b=this;navigator.clipboard.writeText(document.getElementById('bib').textContent).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)})};
+each(document.querySelectorAll('.carousel,.autoplay'),setup);
+document.querySelector('.details').addEventListener('click',function(e){var b=e.target.closest('.tile');if(b)open(b)});
+document.querySelector('.details').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.tagName==='IMG')open(e.target)});
+function toRef(){var m=/^#ref-\d+$/.exec(location.hash);if(m){document.getElementById('refs').open=true;document.querySelector(m[0]).scrollIntoView({block:'center'})}}
+window.addEventListener('hashchange',toRef);toRef();
+var tip=document.querySelector('.tip');each(document.querySelectorAll('[data-tip]'),function(g){g.addEventListener('pointerenter',function(){var r=g.querySelector('.hit').getBoundingClientRect();tip.textContent=g.getAttribute('data-tip');tip.hidden=false;var w=tip.offsetWidth/2+8;tip.style.left=Math.max(w,Math.min(innerWidth-w,r.left+r.width/2))+'px';tip.style.top=r.top+r.height/2+'px'});g.addEventListener('pointerleave',function(){tip.hidden=true})});window.addEventListener('scroll',function(){tip.hidden=true},{passive:true});
+var pv=document.querySelector('.path');new IntersectionObserver(function(en){if(en[0].isIntersecting){var q=pv.play();if(q)q.catch(function(){})}else pv.pause()},{threshold:.3}).observe(pv);
+})();
 </script>
-
-  </body>
+</body>
 </html>
