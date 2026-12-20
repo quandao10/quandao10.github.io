@@ -31,11 +31,11 @@ pagination:
 
     <li>
       <h3>
-        <a class="post-title" href="{{ post.url | relative_url }}">{{ post.title }}</a>
+        <a class="post-title" href="{{ post.redirect | default: post.url | relative_url }}">{{ post.title }}</a>
       </h3>
       <p>{{ post.description }}</p>
       <p class="post-meta">
-        {{ read_time }} min read &nbsp; &middot; &nbsp;
+        {% if post.redirect %}Project page{% else %}{{ read_time }} min read{% endif %} &nbsp; &middot; &nbsp;
         {{ post.date | date: '%B %-d, %Y' }}
       </p>
       <p class="post-tags">
