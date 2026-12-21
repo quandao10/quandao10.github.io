@@ -3,7 +3,7 @@
             <div class="blog-track">
               {% for post in picks %}
               <a class="blog-slide" href="{{ post.redirect | default: post.url | relative_url }}">
-                <span class="blog-cover"><img src="{{ post.cover | relative_url }}" alt="" width="960" height="540"></span>
+                <span class="blog-cover">{% if post.cover_video %}<video src="{{ post.cover_video | relative_url }}" poster="{{ post.cover | relative_url }}" width="960" height="540" autoplay muted loop playsinline aria-hidden="true"></video>{% else %}<img src="{{ post.cover | relative_url }}" alt="" width="960" height="540">{% endif %}</span>
                 <span class="blog-body">
                   <span class="blog-title">{{ post.title }}</span>
                   <span class="blog-text">{{ post.card_text | default: post.description }}</span>
@@ -51,4 +51,9 @@
             window.addEventListener('load', layout);
             layout();
           })();
+          </script>
+          <script>
+          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            Array.prototype.forEach.call(document.querySelectorAll('.blog-cover video'), function (v) { v.removeAttribute('autoplay'); v.pause(); });
+          }
           </script>
