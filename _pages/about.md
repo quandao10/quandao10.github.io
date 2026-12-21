@@ -16,7 +16,7 @@ selected_blogs: true  # image cards for posts marked "selected: true"
 news: true  # includes a list of news items
 latest_posts: false  # includes a list of the newest posts
 selected_papers: true # includes a list of papers marked as "selected={true}"
-visitor_map: true  # MapMyVisitors world map of visitors (needs mapmyvisitors in _config.yml)
+visitor_map: false  # MapMyVisitors world map of visitors (needs mapmyvisitors in _config.yml)
 social: true  # includes social icons at the bottom of the page
 ---
 
