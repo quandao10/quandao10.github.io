@@ -1705,6 +1705,12 @@ footer.sticky-bottom {
   z-index: 1061;
 }
 
+.preview.medium-zoom-image--opened {
+  object-fit: contain !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
 body.zoom-open #toc-sidebar,
 body.zoom-open nav.sticky-top,
 body.zoom-open .navbar,
