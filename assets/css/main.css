@@ -1674,6 +1674,13 @@ a:hover {
   font-size: 0.92rem;
 }
 
+.visitor-map {
+  max-width: 480px;
+  margin: 0 auto;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
 .social {
   margin-top: 3rem;
 }
