@@ -114,6 +114,7 @@ contact_note: >
 google_analytics:  # your Google Analytics measurement ID (format: G-XXXXXXXXXX)
 panelbear_analytics:  # panelbear analytics site ID (format: XXXXXXXXX)
 goatcounter: quandao  # GoatCounter code name, e.g. "quandao" for quandao.goatcounter.com (leave blank to turn off)
+mapmyvisitors: uXQrNnlkfvXvBVuzOZ3PILwrtUtzyiOvSZTdZVC4hwI  # MapMyVisitors map code (the d= value), shown on the homepage; leave blank to hide
 
 google_site_verification:  # your google-site-verification ID (Google Search Console)
 bing_site_verification:  # out your bing-site-verification ID (Bing Webmaster)
