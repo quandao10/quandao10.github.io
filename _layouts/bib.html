@@ -6,13 +6,14 @@
         {%- capture venue_label -%}{{ entry.abbr }}{% if entry.abbr != "arXiv" %} {{ entry.year }}{% endif %}{%- endcapture -%}
         {%- if entry.preview -%}
           {% if entry.preview contains '://' -%}
-          <img class="preview rounded" src="{{ entry.preview }}" alt="{{ entry.title }}">
+          <img class="preview rounded" src="{{ entry.preview }}" alt="{{ entry.title }}" data-zoomable>
           {%- else -%}
             {%- assign entry_path = entry.preview | prepend: '/assets/img/publication_preview/' -%}
             {% include figure.html
             path=entry_path
             class="preview rounded"
-            alt=entry.title -%}
+            alt=entry.title
+            zoomable=true -%}
           {%- endif -%}
           {%- if entry.abbr -%}<abbr class="venue venue-overlay">{{ venue_label }}</abbr>{%- endif -%}
         {%- elsif entry.abbr -%}

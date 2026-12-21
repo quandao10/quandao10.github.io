@@ -748,6 +748,13 @@ footer.sticky-bottom {
   z-index: 1061;
 }
 
+// Publication thumbnails are cropped to a 16:10 box; show the whole figure when zoomed.
+.preview.medium-zoom-image--opened {
+  object-fit: contain !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
 // Raising z-index alone is not enough if a sticky ancestor forms its own stacking context,
 // so take the page chrome out of sight entirely while a zoom is open. opacity and
 // visibility do not depend on stacking order.
